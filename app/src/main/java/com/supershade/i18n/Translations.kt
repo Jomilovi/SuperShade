@@ -3,6 +3,10 @@ package com.supershade.i18n
 import com.supershade.extras.UiExtras
 
 private val EXACT: Map<String, String> = mapOf(
+    "Bluetooth device name" to "Nombre del dispositivo Bluetooth",
+    "Lets the Bluetooth button show the connected device" to "Permite mostrar el dispositivo conectado en el botón Bluetooth",
+    "Notification text size" to "Tamaño del texto de notificaciones",
+    "Scales notification titles and message text." to "Cambia el tamaño de títulos y mensajes.",
     "What's new" to "Novedades",
     "Downloading update..." to "Descargando actualización...",
     "Downloading update to Downloads folder..." to "Descargando actualización en Descargas...",

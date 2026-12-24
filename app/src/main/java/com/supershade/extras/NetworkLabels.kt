@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
@@ -25,12 +26,17 @@ import androidx.compose.ui.unit.dp
 import com.supershade.domain.tile.connectedWifiSsid
 import com.supershade.domain.tile.wifiNetworkNameAccessHint
 import com.supershade.i18n.Text
+import com.supershade.settings.ShadeSettings
+import org.koin.compose.koinInject
 import kotlinx.coroutines.delay
 
 /** Fila con el nombre de la red Wi-Fi y de la tarjeta SIM. */
 @Composable
 fun NetworkLabels(onDismiss: () -> Unit) {
     val context = LocalContext.current
+    val settings = koinInject<ShadeSettings>()
+    // Reutiliza el nombre de datos móviles que ya existía si no se define uno para la SIM.
+    val mobileName by settings.mobileDataCustomName.collectAsState(initial = "")
 
     val wifi by produceState(initialValue = "") {
         while (true) {
@@ -61,7 +67,7 @@ fun NetworkLabels(onDismiss: () -> Unit) {
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Label(Icons.Default.Wifi, wifi, Modifier.weight(1f, fill = false).clickable { open(Settings.ACTION_WIFI_SETTINGS) })
-        val sim = UiExtras.simName.ifBlank { carrier }.ifBlank { "No SIM" }
+        val sim = UiExtras.simName.ifBlank { mobileName }.ifBlank { carrier }.ifBlank { "No SIM" }
         Label(Icons.Default.SimCard, sim, Modifier.padding(start = 12.dp).clickable { open(Settings.ACTION_WIRELESS_SETTINGS) })
     }
 }
