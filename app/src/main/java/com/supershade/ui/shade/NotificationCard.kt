@@ -82,7 +82,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
-import androidx.compose.material3.Text
+import com.supershade.i18n.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -715,7 +715,7 @@ fun NotificationCard(
 
                         if (!compact) {
                             Spacer(Modifier.height(2.dp))
-                            Text(
+                            androidx.compose.material3.Text(
                                 text = displayTitle,
                                 style = MaterialTheme.typography.titleSmall.copy(
                                     fontWeight = FontWeight.SemiBold,
@@ -727,7 +727,7 @@ fun NotificationCard(
                             )
                             if (displayText.isNotBlank()) {
                                 Spacer(Modifier.height(2.dp))
-                                Text(
+                                androidx.compose.material3.Text(
                                     text = displayText,
                                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 14.sp),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -743,7 +743,7 @@ fun NotificationCard(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
-                                    Text(
+                                    androidx.compose.material3.Text(
                                         text = displayTitle,
                                         style = MaterialTheme.typography.bodySmall.copy(
                                             fontWeight = FontWeight.SemiBold,
@@ -764,7 +764,7 @@ fun NotificationCard(
                                     )
                                 }
                             } else {
-                                Text(
+                                androidx.compose.material3.Text(
                                     text = displayTitle,
                                     style = MaterialTheme.typography.bodySmall.copy(
                                         fontWeight = FontWeight.SemiBold,
@@ -777,7 +777,7 @@ fun NotificationCard(
                                 )
                                 if (expanded && displayText.isNotBlank()) {
                                     Spacer(Modifier.height(2.dp))
-                                    Text(
+                                    androidx.compose.material3.Text(
                                         text = displayText,
                                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -813,7 +813,7 @@ fun NotificationCard(
                                 val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as ClipboardManager
                                 clipboard.setPrimaryClip(ClipData.newPlainText("OTP Code", otp))
                                 isCopied = true
-                                Toast.makeText(context, "Copied $otp to clipboard", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, com.supershade.i18n.tr("Copied $otp to clipboard"), Toast.LENGTH_SHORT).show()
                             } catch (_: Exception) {}
                         },
                         shape = when (shadeTheme) {

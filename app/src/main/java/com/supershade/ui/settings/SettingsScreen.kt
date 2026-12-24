@@ -97,7 +97,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
+import com.supershade.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -257,6 +257,8 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
 
+        com.supershade.extras.ExtrasSettingsCard()
+
         // =======================================================================
         // 1. HERO HEADER CARD
         // =======================================================================
@@ -386,7 +388,7 @@ fun SettingsScreen(
                                 haptics?.sliderBoundary()
                                 android.widget.Toast.makeText(
                                     context,
-                                    "Please grant Notification Access and Display Over Other Apps first",
+                                    com.supershade.i18n.tr("Please grant Notification Access and Display Over Other Apps first"),
                                     android.widget.Toast.LENGTH_SHORT,
                                 ).show()
                             } else {
@@ -417,7 +419,7 @@ fun SettingsScreen(
                                 haptics?.sliderBoundary()
                                 android.widget.Toast.makeText(
                                     context,
-                                    "Please grant Notification Access and Display Over Other Apps first",
+                                    com.supershade.i18n.tr("Please grant Notification Access and Display Over Other Apps first"),
                                     android.widget.Toast.LENGTH_SHORT,
                                 ).show()
                             } else {
@@ -3413,9 +3415,9 @@ fun SettingsScreen(
                         .clickable {
                             devTapCount++
                             if (devTapCount == 7) {
-                                android.widget.Toast.makeText(context, "Experimental & Developer Options Unlocked! 🚀", android.widget.Toast.LENGTH_SHORT).show()
+                                android.widget.Toast.makeText(context, com.supershade.i18n.tr("Experimental & Developer Options Unlocked! 🚀"), android.widget.Toast.LENGTH_SHORT).show()
                             } else if (devTapCount in 4..6) {
-                                android.widget.Toast.makeText(context, "${7 - devTapCount} more taps to unlock developer options", android.widget.Toast.LENGTH_SHORT).show()
+                                android.widget.Toast.makeText(context, com.supershade.i18n.tr("${7 - devTapCount} more taps to unlock developer options"), android.widget.Toast.LENGTH_SHORT).show()
                             }
                         }
                         .padding(4.dp),

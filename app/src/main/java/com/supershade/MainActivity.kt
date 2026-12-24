@@ -98,7 +98,10 @@ class MainActivity : ComponentActivity() {
             val showWhatsNew by updateRepo.showWhatsNew.collectAsState()
             val previousVersion by updateRepo.previousVersion.collectAsState()
 
-            SuperShadeAppTheme(mode = darkThemeMode, accentColor = accentColor) {
+            SuperShadeAppTheme(
+                mode = if (com.supershade.extras.UiExtras.pureBlack) com.supershade.ui.theme.DarkThemeMode.AMOLED else darkThemeMode,
+                accentColor = accentColor,
+            ) {
                 // Re-checked on every resume and reactively via Shizuku listener so user sees instant feedback
                 val shizukuPermGrantedFlow by connector.hasPermissionFlow.collectAsState()
                 var notifAccessGranted by remember { mutableStateOf(isNotificationAccessGranted()) }
@@ -332,14 +335,14 @@ class MainActivity : ComponentActivity() {
                                     is com.supershade.domain.update.UpdateCheckResult.UpToDate -> {
                                         android.widget.Toast.makeText(
                                             this@MainActivity,
-                                            "SuperShade is up to date (v${result.currentVersion})",
+                                            com.supershade.i18n.tr("SuperShade is up to date (v${result.currentVersion})"),
                                             android.widget.Toast.LENGTH_SHORT,
                                         ).show()
                                     }
                                     is com.supershade.domain.update.UpdateCheckResult.Error -> {
                                         android.widget.Toast.makeText(
                                             this@MainActivity,
-                                            "Update check: ${result.message}",
+                                            com.supershade.i18n.tr("Update check: ${result.message}"),
                                             android.widget.Toast.LENGTH_SHORT,
                                         ).show()
                                     }

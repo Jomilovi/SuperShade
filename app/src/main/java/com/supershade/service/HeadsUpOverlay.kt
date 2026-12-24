@@ -72,7 +72,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.material3.Text
+import com.supershade.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -772,7 +772,7 @@ class HeadsUpOverlay(
 
                         // Title
                         if (notification.title.isNotBlank()) {
-                            Text(
+                            androidx.compose.material3.Text(
                                 text = notification.title,
                                 style = MaterialTheme.typography.titleSmall.copy(
                                     fontWeight = FontWeight.SemiBold,
@@ -787,7 +787,7 @@ class HeadsUpOverlay(
 
                         // Body text
                         if (notification.text.isNotBlank()) {
-                            Text(
+                            androidx.compose.material3.Text(
                                 text = notification.text,
                                 style = MaterialTheme.typography.bodySmall.copy(
                                     lineHeight = 16.sp,

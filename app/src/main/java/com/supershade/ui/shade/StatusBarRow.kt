@@ -54,7 +54,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import com.supershade.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -92,7 +92,11 @@ private fun formatAMPM(): String =
     SimpleDateFormat("a", Locale.getDefault()).format(Date())
 
 private fun formatDate(): String =
-    SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(Date())
+    if (com.supershade.extras.UiExtras.spanish) {
+        SimpleDateFormat("EEE, d MMM", Locale("es", "EC")).format(Date())
+    } else {
+        SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(Date())
+    }
 
 private fun formatNetSpeed(bytesPerSec: Long): String = when {
     bytesPerSec < 1_024L              -> "${bytesPerSec} B/s"

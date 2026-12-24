@@ -56,7 +56,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.supershade.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -905,7 +905,7 @@ private fun DismissedNotificationCard(
 
                 Spacer(modifier = Modifier.height(2.dp))
 
-                Text(
+                androidx.compose.material3.Text(
                     text = displayTitle,
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontWeight = FontWeight.SemiBold,
@@ -918,7 +918,7 @@ private fun DismissedNotificationCard(
 
                 if (record.text.isNotBlank()) {
                     Spacer(modifier = Modifier.height(2.dp))
-                    Text(
+                    androidx.compose.material3.Text(
                         text = record.text,
                         style = MaterialTheme.typography.bodySmall.copy(
                             fontFamily = if (theme is ShadeTheme.Cyberpunk) FontFamily.Monospace else FontFamily.Default,
@@ -1073,7 +1073,7 @@ fun SnoozedNotificationCard(
                 Spacer(modifier = Modifier.height(2.dp))
 
                 val displayTitle = record.title.ifBlank { appName }
-                Text(
+                androidx.compose.material3.Text(
                     text = displayTitle,
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontWeight = FontWeight.SemiBold,
@@ -1086,7 +1086,7 @@ fun SnoozedNotificationCard(
 
                 if (record.text.isNotBlank()) {
                     Spacer(modifier = Modifier.height(2.dp))
-                    Text(
+                    androidx.compose.material3.Text(
                         text = record.text,
                         style = MaterialTheme.typography.bodySmall.copy(
                             fontFamily = if (theme is ShadeTheme.Cyberpunk) FontFamily.Monospace else FontFamily.Default,

@@ -84,7 +84,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.supershade.i18n.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
@@ -148,12 +148,15 @@ fun ShadeRoot(
         }
     }
 
-    val isAmoled = state.darkThemeMode == com.supershade.ui.theme.DarkThemeMode.AMOLED
+    val pureBlack = com.supershade.extras.UiExtras.pureBlack
+    val swipeUpClose = com.supershade.extras.UiExtras.swipeUpClose
+    val darkThemeMode = if (pureBlack) com.supershade.ui.theme.DarkThemeMode.AMOLED else state.darkThemeMode
+    val isAmoled = darkThemeMode == com.supershade.ui.theme.DarkThemeMode.AMOLED
     val themeWrapper: @Composable (@Composable () -> Unit) -> Unit = when (state.theme) {
         ShadeTheme.Pixel -> { content ->
             PixelShadeTheme(
                 isAmoled = isAmoled,
-                darkThemeMode = state.darkThemeMode,
+                darkThemeMode = darkThemeMode,
                 accentColor = state.accentColor,
                 monetBlendStrength = state.monetAccentStrength,
                 content = content,
@@ -162,7 +165,7 @@ fun ShadeRoot(
         ShadeTheme.PureMaterial -> { content ->
             PureMaterialShadeTheme(
                 isAmoled = isAmoled,
-                darkThemeMode = state.darkThemeMode,
+                darkThemeMode = darkThemeMode,
                 accentColor = state.accentColor,
                 monetBlendStrength = state.monetAccentStrength,
                 content = content,
@@ -171,7 +174,7 @@ fun ShadeRoot(
         ShadeTheme.Nothing -> { content ->
             NothingShadeTheme(
                 isAmoled = isAmoled,
-                darkThemeMode = state.darkThemeMode,
+                darkThemeMode = darkThemeMode,
                 accentColor = state.accentColor,
                 monetBlendStrength = state.monetAccentStrength,
                 content = content,
@@ -180,7 +183,7 @@ fun ShadeRoot(
         ShadeTheme.Cyberpunk -> { content ->
             CyberpunkShadeTheme(
                 isAmoled = isAmoled,
-                darkThemeMode = state.darkThemeMode,
+                darkThemeMode = darkThemeMode,
                 accentColor = state.accentColor,
                 monetBlendStrength = state.monetAccentStrength,
                 content = content,
@@ -189,7 +192,7 @@ fun ShadeRoot(
         else -> { content ->
             OneUiShadeTheme(
                 isAmoled = isAmoled,
-                darkThemeMode = state.darkThemeMode,
+                darkThemeMode = darkThemeMode,
                 accentColor = state.accentColor,
                 monetBlendStrength = state.monetAccentStrength,
                 content = content,
@@ -270,13 +273,13 @@ fun ShadeRoot(
     val isTogether = state.splitGestureMode.isTogether
     val activePanel = state.activePanel
 
-    val nestedScrollConnection = remember(isTogether, isQsExpanded, activePanel, isEditingTiles) {
+    val nestedScrollConnection = remember(isTogether, isQsExpanded, activePanel, isEditingTiles, swipeUpClose) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 if (isEditingTiles) return Offset.Zero
                 val dy = available.y
                 // Swiping UP in Together mode while Quick Settings is expanded:
-                if (dy < -12f && isTogether && isQsExpanded) {
+                if (dy < -12f && isTogether && isQsExpanded && !swipeUpClose) {
                     haptics.sheetDetent()
                     viewModel.setQsExpanded(false)
                     return Offset(0f, dy)
@@ -287,6 +290,11 @@ fun ShadeRoot(
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
                 if (isEditingTiles) return Offset.Zero
                 val dy = available.y
+                // La lista ya no puede subir más: el resto del gesto arrastra el panel.
+                if (swipeUpClose && source == NestedScrollSource.UserInput && dy < 0f) {
+                    coroutineScope.launch { dragOffset.snapTo((dragOffset.value + dy).coerceAtMost(0f)) }
+                    return Offset(0f, dy)
+                }
                 // Pulled down in Together mode: expand Quick Settings
                 if (dy > 20f && isTogether && !isQsExpanded) {
                     haptics.sheetDetent()
@@ -297,6 +305,14 @@ fun ShadeRoot(
             }
 
             override suspend fun onPreFling(available: Velocity): Velocity {
+                val pulled = -dragOffset.value
+                val flingUp = available.y < -velocityThresholdPxPerSec && pulled > 18f * density.density
+                if (swipeUpClose && !isEditingTiles && (pulled > dismissThresholdPx || flingUp)) {
+                    haptics.sheetDetent()
+                    dragOffset.animateTo(-screenHeightPx, tween(180))
+                    onDismiss()
+                    return available
+                }
                 return Velocity.Zero
             }
 
@@ -385,6 +401,7 @@ fun ShadeRoot(
                     exit  = slideOutVertically(spring(dampingRatio = 0.85f, stiffness = 460f)) { -it } + fadeOut(tween(160)),
                 ) {
                     val glassBackdrop = when {
+                        pureBlack -> Color(0xFF000000)
                         opacity >= 0.99f -> {
                             if (isAmoled) Color(0xFF000000) else MaterialTheme.colorScheme.surface
                         }
@@ -405,7 +422,7 @@ fun ShadeRoot(
                                 transformOrigin = TransformOrigin(0.5f, 0f)
                             }
                             .background(glassBackdrop)
-                            .pointerInput(isQsExpanded, isEditingTiles, isTogether, state.activePanel, state.visibleNotifications.size) {
+                            .pointerInput(isQsExpanded, isEditingTiles, isTogether, state.activePanel, state.visibleNotifications.size, swipeUpClose) {
                                 if (isEditingTiles) return@pointerInput
                                 val px = this.density
                                 val edgeZonePx = (28f * px).toInt()
@@ -424,6 +441,7 @@ fun ShadeRoot(
                                     var lastY = down.position.y
                                     var totalDy = 0f
                                     var hasFiredDismissThresholdHaptic = false
+                                    var childScrolled = false
                                     val tracker = VelocityTracker()
                                     tracker.addPosition(down.uptimeMillis, down.position)
 
@@ -469,7 +487,10 @@ fun ShadeRoot(
 
                                         // Vertical dismiss drag tracking:
                                         // Active when touch started in bottom home zone, header zone, or empty state
-                                        if (!isTouchOverScrollableFeed) {
+                                        if (swipeUpClose && change.isConsumed && !consumed) childScrolled = true
+                                        if (childScrolled) {
+                                            if (!change.pressed) break
+                                        } else if (!isTouchOverScrollableFeed) {
                                             val isDominantVertical = isTouchInHomeBarZone || kotlin.math.abs(dy) > kotlin.math.abs(dx) * slopeMin
                                             if (isDominantVertical && (dy < -4f || dy > 4f || dragOffset.value != 0f)) {
                                                 totalDy = dy
@@ -509,7 +530,7 @@ fun ShadeRoot(
                                                 if (isFlingUp || isPulledPastThreshold) {
                                                     consumed = true
                                                     change.consume()
-                                                    if (!isTouchInHomeBarZone && isTogether && isQsExpanded && velocity > -1600f * px && dragOffset.value > -screenHeightPx * 0.35f) {
+                                                    if (!swipeUpClose && !isTouchInHomeBarZone && isTogether && isQsExpanded && velocity > -1600f * px && dragOffset.value > -screenHeightPx * 0.35f) {
                                                         haptics.sheetDetent()
                                                         coroutineScope.launch {
                                                             viewModel.setQsExpanded(false)
@@ -632,6 +653,8 @@ fun ShadeRoot(
                             }
                         }
 
+                        com.supershade.extras.NetworkLabels(onDismiss = onDismiss)
+
                         // Active View Content
                         // TOGETHER mode: single unified vertical feed (One UI 8/9 style)
                         // Separate modes: fluid horizontal panel slide
@@ -652,12 +675,12 @@ fun ShadeRoot(
                                             .fillMaxWidth()
                                             .draggable(
                                                 orientation = Orientation.Vertical,
-                                                enabled = !isEditingTiles,
+                                                enabled = !isEditingTiles && (!swipeUpClose || !isQsExpanded),
                                                 state = rememberDraggableState { delta ->
                                                     if (delta > 10f && !isQsExpanded) {
                                                         haptics.sheetDetent()
                                                         viewModel.setQsExpanded(true)
-                                                    } else if (delta < -10f && isQsExpanded) {
+                                                    } else if (delta < -10f && isQsExpanded && !swipeUpClose) {
                                                         haptics.sheetDetent()
                                                         viewModel.setQsExpanded(false)
                                                     }
@@ -704,12 +727,12 @@ fun ShadeRoot(
                                             .fillMaxWidth()
                                             .draggable(
                                                 orientation = Orientation.Vertical,
-                                                enabled = !isEditingTiles,
+                                                enabled = !isEditingTiles && (!swipeUpClose || !isQsExpanded),
                                                 state = rememberDraggableState { delta ->
                                                     if (delta > 10f && !isQsExpanded) {
                                                         haptics.sheetDetent()
                                                         viewModel.setQsExpanded(true)
-                                                    } else if (delta < -10f && isQsExpanded) {
+                                                    } else if (delta < -10f && isQsExpanded && !swipeUpClose) {
                                                         haptics.sheetDetent()
                                                         viewModel.setQsExpanded(false)
                                                     }

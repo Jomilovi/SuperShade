@@ -57,7 +57,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.supershade.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -589,7 +589,7 @@ fun GroupedNotificationCard(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                                     ) {
-                                        Text(
+                                        androidx.compose.material3.Text(
                                             text = displayTitle,
                                             style = MaterialTheme.typography.bodySmall.copy(
                                                 fontWeight = FontWeight.SemiBold,
@@ -613,7 +613,7 @@ fun GroupedNotificationCard(
                                     }
                                 } else {
                                     Spacer(Modifier.height(2.dp))
-                                    Text(
+                                    androidx.compose.material3.Text(
                                         text = displayTitle,
                                         style = MaterialTheme.typography.titleSmall.copy(
                                             fontWeight = FontWeight.SemiBold,
@@ -625,7 +625,7 @@ fun GroupedNotificationCard(
                                     )
                                     if (preview.text.isNotBlank()) {
                                         Spacer(Modifier.height(2.dp))
-                                        Text(
+                                        androidx.compose.material3.Text(
                                             text = preview.text,
                                             style = MaterialTheme.typography.bodySmall.copy(fontSize = 14.sp),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
