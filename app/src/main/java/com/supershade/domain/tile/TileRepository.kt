@@ -13,6 +13,9 @@ import android.net.NetworkRequest
 import android.net.wifi.WifiManager
 import android.nfc.NfcAdapter
 import android.os.Handler
+import android.telephony.TelephonyManager
+import androidx.compose.runtime.snapshotFlow
+import com.supershade.extras.UiExtras
 import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
@@ -157,8 +160,18 @@ class TileRepository(
             }
             ?.launchIn(scope)
 
+        // El nombre de la SIM se actualiza al editarlo en los ajustes.
+        snapshotFlow { UiExtras.simName }
+            .onEach { updateActiveStates() }
+            .launchIn(scope)
+
         governor.isCommanderConnected
-            .onEach { connected -> if (connected) loadTiles() }
+            .onEach { connected ->
+                if (connected) {
+                    refreshWifiSnapshot(clearWhenDisconnected = false)
+                    loadTiles()
+                }
+            }
             .launchIn(scope)
     }
 
@@ -174,7 +187,10 @@ class TileRepository(
     }
 
     fun refreshActiveStates() {
-        scope.launch { updateActiveStates() }
+        scope.launch {
+            refreshWifiSnapshot(clearWhenDisconnected = false)
+            updateActiveStates()
+        }
     }
 
     private fun updateActiveStates() {
@@ -401,7 +417,11 @@ class TileRepository(
             }
             canonicalTileId(id) == "cell" || key.contains("cellular") || key.contains("mobile") || key == "data" -> {
                 val staticLabel = KNOWN_TILES[canonicalTileId(id)]?.first ?: fallback
-                if (queryTileActiveState(id) && mobileDataCustomName.isNotBlank()) mobileDataCustomName else staticLabel
+                // Nombre propio de la SIM; si no hay, el de la operadora.
+                UiExtras.simName.trim()
+                    .ifBlank { mobileDataCustomName }
+                    .ifBlank { carrierName() }
+                    .ifBlank { staticLabel }
             }
             key.contains("bt") || key.contains("bluetooth") -> {
                 if (queryTileActiveState(id)) queryBluetoothConnectedDeviceName() ?: fallback else fallback
@@ -409,6 +429,12 @@ class TileRepository(
             else -> fallback
         }
     }
+
+    private fun carrierName(): String = try {
+        val telephony = context.getSystemService(TelephonyManager::class.java)
+        telephony?.simOperatorName?.takeIf { it.isNotBlank() }
+            ?: telephony?.networkOperatorName.orEmpty()
+    } catch (_: Exception) { "" }
 
     private fun isWifiConnected(): Boolean = try {
         val connectivity = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
@@ -444,10 +470,22 @@ class TileRepository(
         if (connected) {
             // SSID may be temporarily hidden while Android refreshes capabilities/permissions.
             cachedWifiConnected = true
+            scope.launch { fetchWifiNameViaShizuku() }
         } else if (clearWhenDisconnected) {
             cachedWifiConnected = false
             cachedWifiSsid = null
         }
+    }
+
+    /** Android oculta el SSID a apps en segundo plano; Shizuku permite leerlo igualmente. */
+    private suspend fun fetchWifiNameViaShizuku() {
+        if (!governor.canRunPrivileged) return
+        val output = governor.runShellOutput("cmd", "wifi", "status")
+        val name = Regex("Wifi is connected to \"(.+)\"").find(output)?.groupValues?.get(1) ?: return
+        if (name == cachedWifiSsid) return
+        cachedWifiSsid = name
+        cachedWifiConnected = true
+        updateActiveStates()
     }
 
     private fun registerWifiNetworkCallback() {

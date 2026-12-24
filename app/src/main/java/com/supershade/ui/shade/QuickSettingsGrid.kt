@@ -9,6 +9,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.basicMarquee
 import com.supershade.ui.theme.BackdropTheme
 import com.supershade.ui.theme.LocalBackdropTheme
 import com.supershade.ui.theme.LocalShadeShapeScheme
@@ -919,6 +920,8 @@ private fun ConnectivityWideCard(
                         ) {
                             Text(
                                 text = formattedConnLabel,
+                                modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE),
+                                softWrap = false,
                                 style = MaterialTheme.typography.titleSmall.copy(
                                     fontWeight = if (theme is ShadeTheme.Nothing) FontWeight.Bold else FontWeight.SemiBold,
                                     fontSize = 14.sp,
@@ -927,7 +930,7 @@ private fun ConnectivityWideCard(
                                 ),
                                 color = contentColor,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                                overflow = TextOverflow.Clip,
                             )
                             if (theme is ShadeTheme.Nothing && tile.isActive) {
                                 Box(

@@ -100,6 +100,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.MusicNote
+import com.supershade.domain.tile.canonicalTileId
 import com.supershade.domain.tile.humanizeTileLabel
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -119,6 +120,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -433,10 +435,8 @@ fun TileCard(
                 val baseSize = (baseFontSize * sizeScale).coerceIn(8.5f, 14f).sp
                 val rawLabel = tile.label.ifBlank { humanizeTileLabel(tile.id) }
                 val isWifiTile = tile.id.lowercase().let { it.contains("wifi") || it.contains("internet") }
-                val showWifiName = isWifiTile &&
-                    tile.isActive &&
-                    tile.subtitle.equals("Conectado", ignoreCase = true) &&
-                    !isEditing
+                val isNetworkTile = isWifiTile || canonicalTileId(tile.id) == "cell"
+                val showNetworkName = isNetworkTile && !isEditing
                 val displayLabel = when {
                     tile.id.lowercase().contains("rotation") -> if (tile.isActive) "Auto rotate" else "Portrait"
                     tile.id.lowercase().contains("mute") || tile.id.lowercase().contains("sound") -> tile.subtitle ?: rawLabel
@@ -467,10 +467,13 @@ fun TileCard(
                     formattedLabel.length > 13 -> (baseSize.value - 0.75f).sp
                     else -> baseSize
                 }
-                if (isPrimaryTile || isEditing) Column(modifier = Modifier.fillMaxWidth()) {
+                if (isPrimaryTile || isEditing || isNetworkTile) Column(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         text = formattedLabel,
-                        modifier = if (showWifiName) Modifier.basicMarquee() else Modifier,
+                        modifier = if (showNetworkName) {
+                            Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE)
+                        } else Modifier,
+                        textAlign = if (isPrimaryTile || isEditing) null else TextAlign.Center,
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontWeight = if (theme is ShadeTheme.Nothing) FontWeight.SemiBold else FontWeight.Medium,
                             fontSize = titleFontSize,
@@ -479,11 +482,11 @@ fun TileCard(
                             letterSpacing = if (theme is ShadeTheme.Nothing) 0.8.sp else 0.sp,
                         ),
                         color = contentColor,
-                        maxLines = if (showWifiName || tileSize == TileSize.COMPACT || formattedSubtitle != null) 1 else 2,
-                        overflow = if (showWifiName) TextOverflow.Clip else TextOverflow.Ellipsis,
-                        softWrap = !showWifiName,
+                        maxLines = if (showNetworkName || tileSize == TileSize.COMPACT || formattedSubtitle != null) 1 else 2,
+                        overflow = if (showNetworkName) TextOverflow.Clip else TextOverflow.Ellipsis,
+                        softWrap = !showNetworkName,
                     )
-                    if (formattedSubtitle != null && tileSize != TileSize.COMPACT && !isEditing) {
+                    if (formattedSubtitle != null && tileSize != TileSize.COMPACT && !isEditing && isPrimaryTile) {
                         Text(
                             text = formattedSubtitle,
                             style = MaterialTheme.typography.labelSmall.copy(

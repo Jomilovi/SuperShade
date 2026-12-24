@@ -150,6 +150,10 @@ fun ShadeRoot(
         }
     }
 
+    LaunchedEffect(state.isOpen) {
+        if (state.isOpen) viewModel.refreshQuickSettingsTiles()
+    }
+
     val pureBlack = com.supershade.extras.UiExtras.pureBlack
     val swipeUpClose = com.supershade.extras.UiExtras.swipeUpClose
     val darkThemeMode = if (pureBlack) com.supershade.ui.theme.DarkThemeMode.AMOLED else state.darkThemeMode
@@ -656,8 +660,6 @@ fun ShadeRoot(
                                 )
                             }
                         }
-
-                        com.supershade.extras.NetworkLabels(onDismiss = onDismiss)
 
                         // Active View Content
                         // TOGETHER mode: single unified vertical feed (One UI 8/9 style)

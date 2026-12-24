@@ -118,7 +118,7 @@ class MainActivity : ComponentActivity() {
                 var wifiNetworkNamePermissionGranted by remember { mutableStateOf(hasWifiNetworkNamePermission()) }
                 var bluetoothConnectPermissionGranted by remember { mutableStateOf(hasBluetoothConnectPermission()) }
                 val wifiNetworkNamePermissionLauncher = rememberLauncherForActivityResult(
-                    contract = ActivityResultContracts.RequestPermission(),
+                    contract = ActivityResultContracts.RequestMultiplePermissions(),
                 ) {
                     wifiNetworkNamePermissionGranted = hasWifiNetworkNamePermission()
                     if (wifiNetworkNamePermissionGranted) shadeViewModel.refreshQuickSettingsTiles()
@@ -198,7 +198,12 @@ class MainActivity : ComponentActivity() {
                         wifiNetworkNamePermissionGranted = wifiNetworkNamePermissionGranted,
                         bluetoothConnectPermissionGranted = bluetoothConnectPermissionGranted,
                         onRequestWifiNetworkNamePermission = {
-                            wifiNetworkNamePermissionLauncher.launch(wifiNetworkNamePermission())
+                            wifiNetworkNamePermissionLauncher.launch(
+                                arrayOf(
+                                    Manifest.permission.ACCESS_FINE_LOCATION,
+                                    Manifest.permission.ACCESS_COARSE_LOCATION,
+                                )
+                            )
                         },
                         onRequestBluetoothConnectPermission = {
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -499,14 +504,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun wifiNetworkNamePermission(): String = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        Manifest.permission.NEARBY_WIFI_DEVICES
-    } else {
-        Manifest.permission.ACCESS_FINE_LOCATION
-    }
-
     private fun hasWifiNetworkNamePermission(): Boolean =
-        checkSelfPermission(wifiNetworkNamePermission()) == PackageManager.PERMISSION_GRANTED
+        checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
     private fun hasBluetoothConnectPermission(): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||

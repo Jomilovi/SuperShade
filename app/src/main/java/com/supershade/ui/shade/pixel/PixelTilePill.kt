@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.supershade.domain.tile.TileCapability
 import com.supershade.domain.tile.TileDefinition
+import com.supershade.domain.tile.canonicalTileId
 import com.supershade.haptics.LocalSuperHaptics
 import com.supershade.haptics.SuperHaptics
 import com.supershade.ui.shade.tileIcon
@@ -201,10 +202,9 @@ fun PixelTilePill(
         tile.id.lowercase().contains("mute") || tile.id.lowercase().contains("sound") -> tile.subtitle ?: tile.label
         else -> tile.label.ifBlank { com.supershade.domain.tile.humanizeTileLabel(tile.id) }
     }
-    val showWifiName = tile.isActive &&
-        tile.id.lowercase().let { it.contains("wifi") || it.contains("internet") } &&
-        tile.subtitle.equals("Conectado", ignoreCase = true) &&
-        !isEditing
+    val isNetworkTile = tile.id.lowercase().let { it.contains("wifi") || it.contains("internet") } ||
+        canonicalTileId(tile.id) == "cell"
+    val showNetworkName = isNetworkTile && !isEditing
     val subtitleText = when {
         tile.id.lowercase().contains("rotation") -> if (isActive) "On" else "Off"
         tile.id.lowercase().contains("mute") || tile.id.lowercase().contains("sound") -> if (isActive) "Active" else "Off"
@@ -276,7 +276,7 @@ fun PixelTilePill(
                     .fillMaxSize()
                     .padding(horizontal = 10.dp * sizeScale.coerceIn(0.9f, 1.1f), vertical = 10.dp * sizeScale.coerceIn(0.9f, 1.1f)),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = if (isPrimaryTile || isEditing) Arrangement.Start else Arrangement.Center,
+                horizontalArrangement = if (isPrimaryTile || isEditing || isNetworkTile) Arrangement.Start else Arrangement.Center,
             ) {
                 // Morphing Squircle / Circle Icon Container
                 Box(
@@ -326,16 +326,19 @@ fun PixelTilePill(
                 }
             }
 
-            if (isPrimaryTile || isEditing) Spacer(modifier = Modifier.width(10.dp))
+            if (isPrimaryTile || isEditing || isNetworkTile) Spacer(modifier = Modifier.width(10.dp))
 
                 // Title and Subtitle with Live Dot
-                if (isPrimaryTile || isEditing) Column(
+                if (isPrimaryTile || isEditing || isNetworkTile) Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Text(
                         text = displayLabel,
-                        modifier = if (showWifiName) Modifier.basicMarquee() else Modifier,
+                        modifier = if (showNetworkName) {
+                            Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE)
+                        } else Modifier,
+                        softWrap = !showNetworkName,
                         style = MaterialTheme.typography.labelLarge.copy(
                             fontWeight = FontWeight.Bold,
                             fontSize = (14f * sizeScale).coerceIn(11f, 18f).sp,
@@ -343,7 +346,7 @@ fun PixelTilePill(
                         ),
                         color = onPillColor,
                         maxLines = 1,
-                        overflow = if (showWifiName) TextOverflow.Clip else TextOverflow.Ellipsis,
+                        overflow = if (showNetworkName) TextOverflow.Clip else TextOverflow.Ellipsis,
                     )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
