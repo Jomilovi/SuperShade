@@ -205,13 +205,16 @@ class TileRepository(
 
     private suspend fun loadTiles() {
         val userConfigured = try { settings?.enabledTiles?.first() ?: emptyList() } catch (_: Exception) { emptyList() }
-        val tokens = if (userConfigured.isNotEmpty()) {
+        val configured = if (userConfigured.isNotEmpty()) {
             userConfigured
         } else {
             val raw = governor.getCurrentTiles()
             if (raw.isNotBlank()) raw.split(",").map { it.trim() }
             else DEFAULT_TILES
         }
+        // El botón de datos móviles siempre debe existir para su tarjeta de conectividad.
+        val hasCell = configured.any { canonicalTileId(componentToId[it] ?: it) == "cell" }
+        val tokens = if (hasCell) configured else listOf("cell") + configured
 
         _tiles.value = tokens.map { token ->
             val id = componentToId[token] ?: token

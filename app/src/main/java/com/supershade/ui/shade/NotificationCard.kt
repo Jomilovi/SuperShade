@@ -370,6 +370,10 @@ fun NotificationCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .animateContentSize()
+                .swipeDownToExpand(expanded) {
+                    haptics.sheetDetent()
+                    expanded = true
+                }
                 .graphicsLayer {
                     scaleX = cardScale
                     scaleY = cardScale

@@ -430,6 +430,7 @@ private val EXACT: Map<String, String> = mapOf(
     "Spanish language" to "Idioma español",
     "Pure black AMOLED" to "Negro puro AMOLED",
     "Swipe up anywhere to close" to "Deslizar arriba para cerrar",
+    "Hide notification toolbar" to "Ocultar barra de notificaciones (buscar, historial, borrar todo)",
     "SIM card name" to "Nombre de la tarjeta SIM",
     "Leave empty to use the carrier name" to "Vacío: usa el nombre de la operadora",
 )

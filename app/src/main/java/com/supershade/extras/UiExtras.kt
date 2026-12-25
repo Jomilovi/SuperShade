@@ -17,6 +17,8 @@ object UiExtras {
         private set
     var simName by mutableStateOf("")
         private set
+    var hideFeedHeader by mutableStateOf(false)
+        private set
 
     fun load(context: Context) {
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -24,6 +26,7 @@ object UiExtras {
         pureBlack = p.getBoolean("pure_black", true)
         swipeUpClose = p.getBoolean("swipe_up_close", true)
         simName = p.getString("sim_name", "").orEmpty()
+        hideFeedHeader = p.getBoolean("hide_feed_header", false)
     }
 
     fun updateSpanish(context: Context, value: Boolean) {
@@ -39,6 +42,11 @@ object UiExtras {
     fun updateSwipeUpClose(context: Context, value: Boolean) {
         swipeUpClose = value
         edit(context) { putBoolean("swipe_up_close", value) }
+    }
+
+    fun updateHideFeedHeader(context: Context, value: Boolean) {
+        hideFeedHeader = value
+        edit(context) { putBoolean("hide_feed_header", value) }
     }
 
     fun updateSimName(context: Context, value: String) {

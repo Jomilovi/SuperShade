@@ -369,6 +369,10 @@ fun GroupedNotificationCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .animateContentSize(spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium))
+                    .swipeDownToExpand(expanded) {
+                        haptics.sheetDetent()
+                        expanded = true
+                    }
                     .combinedClickable(
                         interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                         indication = LocalIndication.current,

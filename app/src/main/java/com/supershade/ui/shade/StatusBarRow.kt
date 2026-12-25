@@ -449,6 +449,11 @@ fun StatusBarRow(
     ) {
         // OneUI signature: large lightweight clock + date stacked on the left
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            // Reloj y, a su derecha, la velocidad de datos.
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
             // Two-part clock: large digits + smaller AM/PM — One UI style
             Row(
                 modifier = Modifier
@@ -500,6 +505,36 @@ fun StatusBarRow(
                     )
                 }
             }
+            val netContent = when (shadeTheme) {
+                is ShadeTheme.Cyberpunk -> {
+                    val rx = if (netDown.isNotEmpty()) "RX:$netDown" else ""
+                    val tx = if (netUp.isNotEmpty()) "TX:$netUp" else ""
+                    listOf(rx, tx).filter { it.isNotEmpty() }.joinToString("\n")
+                }
+                is ShadeTheme.Nothing -> {
+                    val d = if (netDown.isNotEmpty()) "D:$netDown" else ""
+                    val u = if (netUp.isNotEmpty()) "U:$netUp" else ""
+                    listOf(d, u).filter { it.isNotEmpty() }.joinToString("\n")
+                }
+                else -> {
+                    val d = if (netDown.isNotEmpty()) "↓ $netDown" else ""
+                    val u = if (netUp.isNotEmpty()) "↑ $netUp" else ""
+                    listOf(d, u).filter { it.isNotEmpty() }.joinToString("\n")
+                }
+            }
+            if (netContent.isNotEmpty()) {
+                Text(
+                    text = netContent,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = if (shadeTheme is ShadeTheme.Cyberpunk) FontFamily.Monospace else null,
+                        letterSpacing = if (shadeTheme is ShadeTheme.Nothing) 0.8.sp else 0.sp,
+                        fontSize = if (shadeTheme is ShadeTheme.Cyberpunk) 10.sp else 11.sp,
+                    ),
+                    maxLines = 2,
+                    color = if (shadeTheme is ShadeTheme.Cyberpunk) Color(0xFF00F0FF).copy(alpha = 0.75f) else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                )
+            }
+            }
             val displayDate = when (shadeTheme) {
                 is ShadeTheme.Cyberpunk -> "[SYS.DAT // $date]"
                 is ShadeTheme.Nothing -> date.uppercase()
@@ -526,34 +561,6 @@ fun StatusBarRow(
                     }
                     .padding(vertical = 2.dp),
             )
-            val netContent = when (shadeTheme) {
-                is ShadeTheme.Cyberpunk -> {
-                    val rx = if (netDown.isNotEmpty()) "RX:$netDown" else ""
-                    val tx = if (netUp.isNotEmpty()) "TX:$netUp" else ""
-                    listOf(rx, tx).filter { it.isNotEmpty() }.joinToString(" ")
-                }
-                is ShadeTheme.Nothing -> {
-                    val d = if (netDown.isNotEmpty()) "D:$netDown" else ""
-                    val u = if (netUp.isNotEmpty()) "U:$netUp" else ""
-                    listOf(d, u).filter { it.isNotEmpty() }.joinToString(" • ")
-                }
-                else -> {
-                    val d = if (netDown.isNotEmpty()) "↓ $netDown" else ""
-                    val u = if (netUp.isNotEmpty()) "↑ $netUp" else ""
-                    listOf(d, u).filter { it.isNotEmpty() }.joinToString("  ")
-                }
-            }
-            if (netContent.isNotEmpty()) {
-                Text(
-                    text = if (shadeTheme is ShadeTheme.Cyberpunk) "[NET // $netContent]" else if (shadeTheme is ShadeTheme.Nothing) "NET • $netContent" else netContent,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = if (shadeTheme is ShadeTheme.Cyberpunk) FontFamily.Monospace else null,
-                        letterSpacing = if (shadeTheme is ShadeTheme.Nothing) 0.8.sp else 0.sp,
-                        fontSize = if (shadeTheme is ShadeTheme.Cyberpunk) 10.sp else 11.sp,
-                    ),
-                    color = if (shadeTheme is ShadeTheme.Cyberpunk) Color(0xFF00F0FF).copy(alpha = 0.75f) else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                )
-            }
         }
 
         // Center space: double-tap to lock screen without interfering with buttons

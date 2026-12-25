@@ -30,6 +30,7 @@ fun ExtrasSettingsCard() {
             Toggle("Spanish language", UiExtras.spanish) { UiExtras.updateSpanish(context, it) }
             Toggle("Pure black AMOLED", UiExtras.pureBlack) { UiExtras.updatePureBlack(context, it) }
             Toggle("Swipe up anywhere to close", UiExtras.swipeUpClose) { UiExtras.updateSwipeUpClose(context, it) }
+            Toggle("Hide notification toolbar", UiExtras.hideFeedHeader) { UiExtras.updateHideFeedHeader(context, it) }
             OutlinedTextField(
                 value = UiExtras.simName,
                 onValueChange = { UiExtras.updateSimName(context, it.take(24)) },

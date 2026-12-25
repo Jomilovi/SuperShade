@@ -54,6 +54,8 @@ import androidx.compose.ui.unit.sp
 import com.supershade.domain.tile.CANONICAL_TILES
 import com.supershade.domain.tile.KNOWN_TILES
 import com.supershade.domain.tile.TileDefinition
+import com.supershade.domain.tile.isNetworkTileId
+import com.supershade.domain.tile.networkFirst
 import com.supershade.domain.tile.canonicalTileId
 import com.supershade.domain.tile.humanizeTileLabel
 import com.supershade.haptics.LocalSuperHaptics
@@ -90,8 +92,8 @@ fun PixelQuickSettingsGrid(
 
     val displayedTiles = when {
         isEditing -> tiles
-        isExpanded -> tiles
-        else -> tiles.take(4)
+        isExpanded -> tiles.networkFirst()
+        else -> tiles.networkFirst().take(4)
     }
 
     Column(
@@ -200,7 +202,7 @@ fun PixelQuickSettingsGrid(
                                 tile = tile,
                                 tileShape = tileShape,
                                 tileHeightDp = tileHeightDp,
-                                isPrimaryTile = tiles.indexOf(tile) in 0..3,
+                                isPrimaryTile = isNetworkTileId(tile.id),
                                 onClick = { onTileClick(tile) },
                                 onLongClick = onTileLongClick?.let { cb -> { cb(tile) } },
                                 isEditing = false,
@@ -408,7 +410,7 @@ private fun DraggablePixelTileGrid(
                                 onClick = {},
                                 onLongClick = null,
                                 isEditing = true,
-                                isPrimaryTile = globalIndex in 0..3,
+                                isPrimaryTile = isNetworkTileId(tile.id),
                                 isDragging = isDragging,
                                 onRemove = { onRemoveTile(tile.id) },
                             )
@@ -450,7 +452,7 @@ private fun DraggablePixelTileGrid(
                         onClick = {},
                         onLongClick = null,
                         isEditing = true,
-                        isPrimaryTile = dragIndex in 0..3,
+                        isPrimaryTile = isNetworkTileId(ghostTile.id),
                         isDragging = true,
                         onRemove = null,
                     )

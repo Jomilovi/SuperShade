@@ -81,6 +81,9 @@ import androidx.compose.ui.semantics.stateDescription
 import com.supershade.haptics.LocalSuperHaptics
 import com.supershade.haptics.SuperHaptics
 import com.supershade.domain.tile.TileDefinition
+import com.supershade.domain.tile.canonicalTileId
+import com.supershade.domain.tile.isNetworkTileId
+import com.supershade.domain.tile.networkFirst
 import com.supershade.settings.TileGridColumns
 import com.supershade.settings.TileShape
 import com.supershade.settings.TileSize
@@ -136,18 +139,19 @@ fun QuickSettingsGrid(
     val haptics = LocalSuperHaptics.current ?: remember(context) { SuperHaptics(context) }
     val colCount = tileColumns.count
     val showOneUiIslandCards = !isEditing && isExpanded && showWideCards
-    val wifiTile = if (showOneUiIslandCards) tiles.firstOrNull { it.id == "wifi" || it.id == "internet" } else null
-    val btTile   = if (showOneUiIslandCards) tiles.firstOrNull { it.id == "bt"   || it.id == "bluetooth" } else null
-    val hasCluster = wifiTile != null && btTile != null
+    val cellTile = if (showOneUiIslandCards) tiles.firstOrNull { canonicalTileId(it.id) == "cell" } else null
+    val wifiTile = if (showOneUiIslandCards) tiles.firstOrNull { canonicalTileId(it.id) == "wifi" } else null
+    val hasCluster = cellTile != null && wifiTile != null
+    val orderedTiles = tiles.networkFirst()
 
     val displayedTiles = when {
         isEditing  -> tiles
         hasCluster -> {
-            val clusterIds = setOfNotNull(wifiTile?.id, btTile?.id)
-            tiles.filter { it.id !in clusterIds }.take(colCount * 2)
+            val clusterIds = setOfNotNull(cellTile?.id, wifiTile?.id)
+            orderedTiles.filter { it.id !in clusterIds }.take(colCount * 2)
         }
-        isExpanded -> tiles.take(colCount * 3)
-        else       -> tiles.take(colCount)
+        isExpanded -> orderedTiles.take(colCount * 3)
+        else       -> orderedTiles.take(colCount)
     }
 
     Surface(
@@ -242,37 +246,30 @@ fun QuickSettingsGrid(
                 }
             }
 
-            // ── Connectivity Cluster (Wi-Fi, BT, Hotspot, Airplane) ───────────
-            if (!isEditing && wifiTile != null && btTile != null) {
-                Column(
+            // ── Tarjetas de conectividad: datos móviles y luego Wi-Fi ────────
+            if (!isEditing && cellTile != null && wifiTile != null) {
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    // Row 1: Wi-Fi & Bluetooth
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        ConnectivityWideCard(
-                            tile = wifiTile,
-                            theme = theme,
-                            tileShape = tileShape,
-                            tileHeightDp = tileHeightDp,
-                            onClick = { onTileClick(wifiTile) },
-                            onLongClick = onTileLongClick?.let { cb -> { cb(wifiTile) } },
-                            modifier = Modifier.weight(1f),
-                        )
-                        ConnectivityWideCard(
-                            tile = btTile,
-                            theme = theme,
-                            tileShape = tileShape,
-                            tileHeightDp = tileHeightDp,
-                            onClick = { onTileClick(btTile) },
-                            onLongClick = onTileLongClick?.let { cb -> { cb(btTile) } },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-
+                    ConnectivityWideCard(
+                        tile = cellTile,
+                        theme = theme,
+                        tileShape = tileShape,
+                        tileHeightDp = tileHeightDp,
+                        onClick = { onTileClick(cellTile) },
+                        onLongClick = null,
+                        modifier = Modifier.weight(1f),
+                    )
+                    ConnectivityWideCard(
+                        tile = wifiTile,
+                        theme = theme,
+                        tileShape = tileShape,
+                        tileHeightDp = tileHeightDp,
+                        onClick = { onTileClick(wifiTile) },
+                        onLongClick = onTileLongClick?.let { cb -> { cb(wifiTile) } },
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
 
@@ -308,7 +305,7 @@ fun QuickSettingsGrid(
                                     onClick = { onTileClick(tile) },
                                     onLongClick = onTileLongClick?.let { cb -> { cb(tile) } },
                                     isEditing = false,
-                                    isPrimaryTile = tiles.indexOf(tile) in 0..3,
+                                    isPrimaryTile = isNetworkTileId(tile.id),
                                 )
                             }
                         }
@@ -579,7 +576,7 @@ private fun DraggableTileGrid(
                                 onClick = {},
                                 onLongClick = null,
                                 isEditing = true,
-                                isPrimaryTile = globalIndex in 0..3,
+                                isPrimaryTile = isNetworkTileId(tile.id),
                                 isDragging = isDragging,
                                 onRemove = if (originalIndex >= 0) {
                                     { onRemoveTile(tile.id) }
@@ -631,7 +628,7 @@ private fun DraggableTileGrid(
                         onClick = {},
                         onLongClick = null,
                         isEditing = false,
-                        isPrimaryTile = dragIndex in 0..3,
+                        isPrimaryTile = isNetworkTileId(ghostTile.id),
                         isDragging = true,
                         onRemove = null,
                     )
@@ -651,7 +648,7 @@ private fun ConnectivityWideCard(
     onLongClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    val isPrimaryConnectivityTile = tile.id == "wifi" || tile.id == "internet" || tile.id == "bt" || tile.id == "bluetooth"
+    val isPrimaryConnectivityTile = isNetworkTileId(tile.id)
     val appliedTileShape = if (isPrimaryConnectivityTile) TileShape.ROUNDED_RECTANGLE else tileShape
     val isAmoled = LocalShadeAmoledMode.current
     val context = LocalContext.current

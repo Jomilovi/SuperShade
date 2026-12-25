@@ -666,12 +666,13 @@ fun ShadeRoot(
                         // Separate modes: fluid horizontal panel slide
                         if (isTogether) {
                             // ── TOGETHER MODE: QS tiles on top, notifications below, one scrollable feed ──
+                            val togetherScroll = rememberScrollState()
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxWidth()
                                     .nestedScroll(nestedScrollConnection)
-                                    .verticalScroll(rememberScrollState(), enabled = !isEditingTiles),
+                                    .verticalScroll(togetherScroll, enabled = !isEditingTiles),
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
                                 if (state.theme == ShadeTheme.Pixel) {
@@ -868,6 +869,7 @@ fun ShadeRoot(
                                     },
                                     label = "togetherCategoryTransition",
                                 ) { _ ->
+                                    CompositionLocalProvider(LocalFeedCanScrollUp provides { togetherScroll.value > 0 }) {
                                     TogetherNotificationFeed(
                                         notifications = state.visibleNotifications,
                                         onDismiss = { viewModel.dismissNotification(it) },
@@ -884,6 +886,7 @@ fun ShadeRoot(
                                         compact = state.isNotificationCompact,
                                         onReply = { note, _ -> viewModel.recordReply(note) },
                                     )
+                                    }
                                 }
                             }
                         } else {
