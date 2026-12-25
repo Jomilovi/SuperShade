@@ -3,8 +3,7 @@ package com.supershade.ui.shade.pixel
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,7 +24,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.supershade.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -55,6 +54,8 @@ import androidx.compose.ui.unit.sp
 import com.supershade.domain.tile.CANONICAL_TILES
 import com.supershade.domain.tile.KNOWN_TILES
 import com.supershade.domain.tile.TileDefinition
+import com.supershade.domain.tile.isNetworkTileId
+import com.supershade.domain.tile.networkFirst
 import com.supershade.domain.tile.canonicalTileId
 import com.supershade.domain.tile.humanizeTileLabel
 import com.supershade.haptics.LocalSuperHaptics
@@ -91,8 +92,8 @@ fun PixelQuickSettingsGrid(
 
     val displayedTiles = when {
         isEditing -> tiles
-        isExpanded -> tiles
-        else -> tiles.take(4)
+        isExpanded -> tiles.networkFirst()
+        else -> tiles.networkFirst().take(4)
     }
 
     Column(
@@ -201,6 +202,7 @@ fun PixelQuickSettingsGrid(
                                 tile = tile,
                                 tileShape = tileShape,
                                 tileHeightDp = tileHeightDp,
+                                isPrimaryTile = isNetworkTileId(tile.id),
                                 onClick = { onTileClick(tile) },
                                 onLongClick = onTileLongClick?.let { cb -> { cb(tile) } },
                                 isEditing = false,
@@ -318,45 +320,29 @@ private fun DraggablePixelTileGrid(
                 gridCoordinates = coords
             }
             .pointerInput(tiles.size) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    val downPos = down.position
-
-                    val pressedIndex = tileRects.entries.firstOrNull { (_, rect) ->
-                        rect.contains(downPos)
-                    }?.key ?: return@awaitEachGesture
-
-                    var isLongPress = false
-                    var elapsedMs = 0L
-                    val longPressMs = viewConfiguration.longPressTimeoutMillis
-
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-
-                        elapsedMs += 16L
-                        if (!change.pressed) break
-
-                        if (!isLongPress && elapsedMs >= longPressMs) {
-                            isLongPress = true
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { downPosition ->
+                        val pressedIndex = tileRects.entries.firstOrNull { (_, rect) ->
+                            rect.contains(downPosition)
+                        }?.key ?: -1
+                        if (pressedIndex >= 0) {
                             dragIndex = pressedIndex
                             targetIndex = pressedIndex
-                            dragX = change.position.x
-                            dragY = change.position.y
+                            dragX = downPosition.x
+                            dragY = downPosition.y
+                            lastTargetRef.intValue = pressedIndex
                             haptics.tileGrab()
-                            change.consume()
                         }
-
-                        if (isLongPress) {
+                    },
+                    onDrag = { change, _ ->
+                        if (dragIndex >= 0) {
                             change.consume()
                             dragX = change.position.x
                             dragY = change.position.y
 
                             val hovered = tileRects.entries.minByOrNull { (_, rect) ->
-                                val cx = rect.center.x
-                                val cy = rect.center.y
-                                val dx = cx - change.position.x
-                                val dy = cy - change.position.y
+                                val dx = rect.center.x - change.position.x
+                                val dy = rect.center.y - change.position.y
                                 dx * dx + dy * dy
                             }?.key ?: -1
 
@@ -368,17 +354,24 @@ private fun DraggablePixelTileGrid(
                                 }
                             }
                         }
-                    }
-
-                    if (isLongPress) {
-                        haptics.tileDrop()
-                        if (dragIndex >= 0 && targetIndex >= 0 && dragIndex != targetIndex) {
-                            onMoveTile(dragIndex, targetIndex)
+                    },
+                    onDragEnd = {
+                        if (dragIndex >= 0) {
+                            haptics.tileDrop()
+                            if (targetIndex >= 0 && dragIndex != targetIndex) {
+                                onMoveTile(dragIndex, targetIndex)
+                            }
                         }
-                    }
-                    dragIndex = -1
-                    targetIndex = -1
-                }
+                        dragIndex = -1
+                        targetIndex = -1
+                        lastTargetRef.intValue = -1
+                    },
+                    onDragCancel = {
+                        dragIndex = -1
+                        targetIndex = -1
+                        lastTargetRef.intValue = -1
+                    },
+                )
             },
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -417,6 +410,7 @@ private fun DraggablePixelTileGrid(
                                 onClick = {},
                                 onLongClick = null,
                                 isEditing = true,
+                                isPrimaryTile = isNetworkTileId(tile.id),
                                 isDragging = isDragging,
                                 onRemove = { onRemoveTile(tile.id) },
                             )
@@ -458,6 +452,7 @@ private fun DraggablePixelTileGrid(
                         onClick = {},
                         onLongClick = null,
                         isEditing = true,
+                        isPrimaryTile = isNetworkTileId(ghostTile.id),
                         isDragging = true,
                         onRemove = null,
                     )

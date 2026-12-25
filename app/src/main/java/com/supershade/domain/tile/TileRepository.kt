@@ -7,9 +7,15 @@ import android.content.res.Configuration
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.location.LocationManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.wifi.WifiManager
 import android.nfc.NfcAdapter
 import android.os.Handler
+import android.telephony.TelephonyManager
+import androidx.compose.runtime.snapshotFlow
+import com.supershade.extras.UiExtras
 import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
@@ -60,6 +66,9 @@ class TileRepository(
     val tiles: StateFlow<List<TileDefinition>> = _tiles.asStateFlow()
 
     @Volatile private var torchEnabled = false
+    @Volatile private var cachedWifiSsid: String? = null
+    @Volatile private var cachedWifiConnected = false
+    @Volatile private var mobileDataCustomName: String = ""
 
     init {
         // Track torch state without polling so the flashlight tile stays accurate
@@ -81,6 +90,10 @@ class TileRepository(
                 addAction(WifiManager.WIFI_STATE_CHANGED_ACTION)
                 addAction(WifiManager.NETWORK_STATE_CHANGED_ACTION)
                 addAction(android.bluetooth.BluetoothAdapter.ACTION_STATE_CHANGED)
+                addAction(android.bluetooth.BluetoothDevice.ACTION_ACL_CONNECTED)
+                addAction(android.bluetooth.BluetoothDevice.ACTION_ACL_DISCONNECTED)
+                addAction(android.bluetooth.BluetoothDevice.ACTION_BOND_STATE_CHANGED)
+                addAction(android.bluetooth.BluetoothAdapter.ACTION_CONNECTION_STATE_CHANGED)
                 addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
                 addAction(android.content.Intent.ACTION_AIRPLANE_MODE_CHANGED)
                 addAction(LocationManager.MODE_CHANGED_ACTION)
@@ -91,7 +104,23 @@ class TileRepository(
             }
             val receiver = object : android.content.BroadcastReceiver() {
                 override fun onReceive(c: Context?, intent: android.content.Intent?) {
-                    scope.launch { updateActiveStates() }
+                    val action = intent?.action
+                    scope.launch {
+                        when (action) {
+                            WifiManager.WIFI_STATE_CHANGED_ACTION -> {
+                                val state = intent?.getIntExtra(WifiManager.EXTRA_WIFI_STATE, WifiManager.WIFI_STATE_UNKNOWN)
+                                if (state == WifiManager.WIFI_STATE_DISABLED || state == WifiManager.WIFI_STATE_DISABLING) {
+                                    cachedWifiSsid = null
+                                    cachedWifiConnected = false
+                                } else {
+                                    refreshWifiSnapshot(clearWhenDisconnected = false)
+                                }
+                            }
+                            WifiManager.NETWORK_STATE_CHANGED_ACTION ->
+                                refreshWifiSnapshot(clearWhenDisconnected = true)
+                        }
+                        updateActiveStates()
+                    }
                 }
             }
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
@@ -100,6 +129,8 @@ class TileRepository(
                 context.registerReceiver(receiver, filter)
             }
         } catch (e: Exception) {}
+
+        registerWifiNetworkCallback()
 
         try {
             context.contentResolver.registerContentObserver(
@@ -113,14 +144,34 @@ class TileRepository(
             )
         } catch (e: Exception) {}
 
-        scope.launch { loadTiles() }
+        scope.launch {
+            refreshWifiSnapshot(clearWhenDisconnected = false)
+            loadTiles()
+        }
 
         settings?.enabledTiles
             ?.onEach { loadTiles() }
             ?.launchIn(scope)
 
+        settings?.mobileDataCustomName
+            ?.onEach { name ->
+                mobileDataCustomName = name.trim()
+                updateActiveStates()
+            }
+            ?.launchIn(scope)
+
+        // El nombre de la SIM se actualiza al editarlo en los ajustes.
+        snapshotFlow { UiExtras.simName }
+            .onEach { updateActiveStates() }
+            .launchIn(scope)
+
         governor.isCommanderConnected
-            .onEach { connected -> if (connected) loadTiles() }
+            .onEach { connected ->
+                if (connected) {
+                    refreshWifiSnapshot(clearWhenDisconnected = false)
+                    loadTiles()
+                }
+            }
             .launchIn(scope)
     }
 
@@ -136,13 +187,17 @@ class TileRepository(
     }
 
     fun refreshActiveStates() {
-        scope.launch { updateActiveStates() }
+        scope.launch {
+            refreshWifiSnapshot(clearWhenDisconnected = false)
+            updateActiveStates()
+        }
     }
 
     private fun updateActiveStates() {
         _tiles.value = _tiles.value.map { tile ->
             tile.copy(
                 isActive = queryTileActiveState(tile.id),
+                label = queryTileDynamicLabel(tile.id, tile.label),
                 subtitle = queryTileSubtitle(tile.id),
             )
         }
@@ -150,13 +205,16 @@ class TileRepository(
 
     private suspend fun loadTiles() {
         val userConfigured = try { settings?.enabledTiles?.first() ?: emptyList() } catch (_: Exception) { emptyList() }
-        val tokens = if (userConfigured.isNotEmpty()) {
+        val configured = if (userConfigured.isNotEmpty()) {
             userConfigured
         } else {
             val raw = governor.getCurrentTiles()
             if (raw.isNotBlank()) raw.split(",").map { it.trim() }
             else DEFAULT_TILES
         }
+        // El botón de datos móviles siempre debe existir para su tarjeta de conectividad.
+        val hasCell = configured.any { canonicalTileId(componentToId[it] ?: it) == "cell" }
+        val tokens = if (hasCell) configured else listOf("cell") + configured
 
         _tiles.value = tokens.map { token ->
             val id = componentToId[token] ?: token
@@ -221,7 +279,7 @@ class TileRepository(
             val isActive = queryTileActiveState(id)
             TileDefinition(
                 id = canonical,
-                label = label,
+                label = queryTileDynamicLabel(canonical, label),
                 isActive = isActive,
                 capability = capability,
                 componentName = componentName,
@@ -254,7 +312,11 @@ class TileRepository(
     fun setTileActive(id: String, active: Boolean) {
         val target = canonicalTileId(id)
         _tiles.value = _tiles.value.map {
-            if (canonicalTileId(it.id) == target) it.copy(isActive = active) else it
+            if (canonicalTileId(it.id) == target) it.copy(
+                isActive = active,
+                label = queryTileDynamicLabel(it.id, it.label),
+                subtitle = queryTileSubtitle(it.id),
+            ) else it
         }
     }
 
@@ -265,25 +327,15 @@ class TileRepository(
                 key.contains("wifi") || key.contains("internet") -> {
                     val appContext = context.applicationContext
                     val wm = appContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
-                    if (wm?.isWifiEnabled != true) return null
-                    appContext.wifiNetworkNameAccessHint()?.let { return it }
-                    appContext.connectedWifiSsid() ?: "Connected"
+                    if (wm?.isWifiEnabled != true) "Apagado"
+                    else if (isWifiConnected() || cachedWifiConnected) "Conectado"
+                    else "Encendido · Sin conexión"
                 }
                 key.contains("bt") || key.contains("bluetooth") -> {
                     val bm = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
-                    val adapter = bm?.adapter
-                    if (adapter?.isEnabled != true) return null
-                    try {
-                        @Suppress("MissingPermission")
-                        val bonded = adapter.bondedDevices?.filter { dev ->
-                            try {
-                                val isConnectedMethod = dev.javaClass.getMethod("isConnected")
-                                (isConnectedMethod.invoke(dev) as? Boolean) == true
-                            } catch (_: Exception) { false }
-                        }
-                        val name = bonded?.firstOrNull()?.name
-                        if (!name.isNullOrBlank()) name else "On"
-                    } catch (_: Exception) { "On" }
+                    if (bm?.adapter?.isEnabled == true) {
+                        if (queryBluetoothConnectedDeviceName() != null) "Encendido · Conectado" else "Encendido"
+                    } else "Apagado"
                 }
                 key.contains("mute") || key.contains("volume") || key.contains("sound") -> {
                     val am = context.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
@@ -327,7 +379,7 @@ class TileRepository(
                     val am = context.getSystemService(AlarmManager::class.java)
                     val next = am?.nextAlarmClock
                     if (next != null)
-                        SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(next.triggerTime))
+                        SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(next.triggerTime))
                     else null
                 }
                 key.contains("caffeinate") || key.contains("caffeine") -> {
@@ -346,6 +398,141 @@ class TileRepository(
             }
         } catch (_: Exception) { null }
     }
+
+    private fun queryTileDynamicLabel(id: String, fallback: String): String {
+        val key = id.lowercase()
+        return when {
+            key.contains("wifi") || key.contains("internet") -> {
+                val staticLabel = KNOWN_TILES[canonicalTileId(id)]?.first
+                    ?: humanizeTileLabel(canonicalTileId(id))
+                val connected = isWifiConnected() || cachedWifiConnected
+                if (!queryTileActiveState(id) || !connected) {
+                    staticLabel
+                } else {
+                    val appContext = context.applicationContext
+                    val currentSsid = appContext.connectedWifiSsid()
+                    if (currentSsid != null) {
+                        cachedWifiSsid = currentSsid
+                        cachedWifiConnected = true
+                    }
+                    cachedWifiSsid ?: staticLabel
+                }
+            }
+            canonicalTileId(id) == "cell" || key.contains("cellular") || key.contains("mobile") || key == "data" -> {
+                val staticLabel = KNOWN_TILES[canonicalTileId(id)]?.first ?: fallback
+                // Nombre propio de la SIM; si no hay, el de la operadora.
+                UiExtras.simName.trim()
+                    .ifBlank { mobileDataCustomName }
+                    .ifBlank { carrierName() }
+                    .ifBlank { staticLabel }
+            }
+            key.contains("bt") || key.contains("bluetooth") -> {
+                if (queryTileActiveState(id)) queryBluetoothConnectedDeviceName() ?: fallback else fallback
+            }
+            else -> fallback
+        }
+    }
+
+    private fun carrierName(): String = try {
+        val telephony = context.getSystemService(TelephonyManager::class.java)
+        telephony?.simOperatorName?.takeIf { it.isNotBlank() }
+            ?: telephony?.networkOperatorName.orEmpty()
+    } catch (_: Exception) { "" }
+
+    private fun isWifiConnected(): Boolean = try {
+        val connectivity = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        val activeNetwork = connectivity?.activeNetwork
+        val activeNetworkUsesWifi = activeNetwork != null &&
+            connectivity?.getNetworkCapabilities(activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+        if (activeNetworkUsesWifi) {
+            true
+        } else {
+            @Suppress("DEPRECATION")
+            val wifiManager = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+            @Suppress("DEPRECATION")
+            wifiManager?.connectionInfo?.supplicantState == android.net.wifi.SupplicantState.COMPLETED
+        }
+    } catch (_: Exception) { false }
+
+    private fun refreshWifiSnapshot(clearWhenDisconnected: Boolean) {
+        val wifiManager = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+        if (wifiManager?.isWifiEnabled != true) {
+            cachedWifiSsid = null
+            cachedWifiConnected = false
+            return
+        }
+
+        val connected = isWifiConnected()
+        val currentSsid = if (connected) context.applicationContext.connectedWifiSsid() else null
+        if (connected && currentSsid != null) {
+            cachedWifiSsid = currentSsid
+            cachedWifiConnected = true
+            return
+        }
+
+        if (connected) {
+            // SSID may be temporarily hidden while Android refreshes capabilities/permissions.
+            cachedWifiConnected = true
+            scope.launch { fetchWifiNameViaShizuku() }
+        } else if (clearWhenDisconnected) {
+            cachedWifiConnected = false
+            cachedWifiSsid = null
+        }
+    }
+
+    /** Android oculta el SSID a apps en segundo plano; Shizuku permite leerlo igualmente. */
+    private suspend fun fetchWifiNameViaShizuku() {
+        if (!governor.canRunPrivileged) return
+        val output = governor.runShellOutput("cmd", "wifi", "status")
+        val name = Regex("Wifi is connected to \"(.+)\"").find(output)?.groupValues?.get(1) ?: return
+        if (name == cachedWifiSsid) return
+        cachedWifiSsid = name
+        cachedWifiConnected = true
+        updateActiveStates()
+    }
+
+    private fun registerWifiNetworkCallback() {
+        try {
+            val connectivity = context.getSystemService(ConnectivityManager::class.java) ?: return
+            val request = NetworkRequest.Builder()
+                .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                .build()
+            connectivity.registerNetworkCallback(request, object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: android.net.Network) {
+                    scope.launch {
+                        refreshWifiSnapshot(clearWhenDisconnected = false)
+                        updateActiveStates()
+                    }
+                }
+
+                override fun onCapabilitiesChanged(network: android.net.Network, capabilities: NetworkCapabilities) {
+                    scope.launch {
+                        refreshWifiSnapshot(clearWhenDisconnected = false)
+                        updateActiveStates()
+                    }
+                }
+
+                override fun onLost(network: android.net.Network) {
+                    scope.launch {
+                        refreshWifiSnapshot(clearWhenDisconnected = true)
+                        updateActiveStates()
+                    }
+                }
+            })
+        } catch (_: Exception) {}
+    }
+
+    private fun queryBluetoothConnectedDeviceName(): String? = try {
+        val manager = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
+        val adapter = manager?.adapter?.takeIf { it.isEnabled } ?: return null
+        @Suppress("MissingPermission")
+        adapter.bondedDevices?.firstNotNullOfOrNull { device ->
+            val connected = try {
+                device.javaClass.getMethod("isConnected").invoke(device) as? Boolean == true
+            } catch (_: Exception) { false }
+            device.name?.takeIf { connected && it.isNotBlank() }
+        }
+    } catch (_: Exception) { null }
 
     private fun queryTileActiveState(id: String): Boolean {
         val key = id.lowercase()

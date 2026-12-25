@@ -82,7 +82,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
-import androidx.compose.material3.Text
+import com.supershade.i18n.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -109,7 +109,10 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.core.graphics.drawable.toBitmap
-import com.supershade.ui.theme.LocalShadeShapeScheme
+import com.supershade.ui.theme.notificationCardShape
+import com.supershade.ui.theme.notificationChipShape
+import com.supershade.ui.theme.LocalShadeColorCustomization
+import com.supershade.ui.theme.LocalShadeAmoledMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -129,8 +132,10 @@ fun NotificationCard(
 ) {
     val context = LocalContext.current
     val haptics = LocalSuperHaptics.current ?: remember(context) { com.supershade.haptics.SuperHaptics(context) }
-    val shapes = LocalShadeShapeScheme.current
     val shadeTheme = LocalShadeTheme.current
+    val notificationTextColor = LocalShadeColorCustomization.current.notificationText
+    val dismissActionBackground = LocalShadeColorCustomization.current.dismissActionBackground
+    val isAmoled = LocalShadeAmoledMode.current
     var expanded by remember { mutableStateOf(false) }
     var replyingAction by remember { mutableStateOf<NotificationAction?>(null) }
     var showSettingsMenu by remember { mutableStateOf(false) }
@@ -211,16 +216,18 @@ fun NotificationCard(
                 animationSpec = spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow),
                 label = "swipeIconRotation",
             )
-            val trackBgColor = when (shadeTheme) {
-                is ShadeTheme.Cyberpunk -> Color(0xFFFF0055).copy(alpha = (progress * 0.40f).coerceIn(0f, 0.35f))
-                is ShadeTheme.Nothing -> Color(0xFFD71920).copy(alpha = (progress * 0.45f).coerceIn(0f, 0.40f))
-                else -> Color(0xFFE53935).copy(alpha = (progress * 0.45f).coerceIn(0f, 0.40f))
+            val defaultDismissColor = when (shadeTheme) {
+                is ShadeTheme.Cyberpunk -> Color(0xFFFF0055)
+                is ShadeTheme.Nothing -> Color(0xFFD71920)
+                else -> Color(0xFFE53935)
             }
-            val badgeColor = when (shadeTheme) {
-                is ShadeTheme.Cyberpunk -> if (isPastDismissThreshold) Color(0xFFFF0055) else Color(0xFFFF0055).copy(alpha = 0.85f)
-                is ShadeTheme.Nothing -> if (isPastDismissThreshold) Color(0xFFD71920) else Color(0xFFD71920).copy(alpha = 0.85f)
-                else -> if (isPastDismissThreshold) Color(0xFFE53935) else Color(0xFFE53935).copy(alpha = 0.85f)
+            val dismissActionColor = dismissActionBackground ?: defaultDismissColor
+            val trackAlpha = when (shadeTheme) {
+                is ShadeTheme.Cyberpunk -> (progress * 0.40f).coerceIn(0f, 0.35f)
+                else -> (progress * 0.45f).coerceIn(0f, 0.40f)
             }
+            val trackBgColor = dismissActionColor.copy(alpha = trackAlpha)
+            val badgeColor = dismissActionColor.copy(alpha = if (isPastDismissThreshold) 1f else 0.85f)
             val badgeShape = when (shadeTheme) {
                 is ShadeTheme.Cyberpunk -> ChamferedCornerShape(6.dp)
                 is ShadeTheme.Nothing -> RoundedCornerShape(8.dp)
@@ -252,7 +259,7 @@ fun NotificationCard(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(shapes.card)
+                    .clip(notificationCardShape(shadeTheme))
                     .background(trackBgColor),
                 contentAlignment = alignment,
             ) {
@@ -329,7 +336,7 @@ fun NotificationCard(
             is ShadeTheme.Cyberpunk -> ChamferedCornerShape(10.dp)
             is ShadeTheme.Nothing -> RoundedCornerShape(16.dp)
             is ShadeTheme.Pixel -> RoundedCornerShape(26.dp)
-            else -> shapes.card
+            else -> notificationCardShape(shadeTheme)
         }
 
         val dynamicCardShape = if (isSwiping && dragProgress > 0.05f && baseThemeShape is RoundedCornerShape) {
@@ -346,7 +353,7 @@ fun NotificationCard(
             else -> getCardBorder(alpha = 0.25f)
         }
 
-        val cardBg = when (shadeTheme) {
+        val cardBg = if (isAmoled) Color.Black else LocalShadeColorCustomization.current.notificationBackground ?: when (shadeTheme) {
             is ShadeTheme.Cyberpunk -> Color(0xFF0A0E1A)
             is ShadeTheme.Nothing -> Color(0xFF0D0F12)
             else -> MaterialTheme.colorScheme.surfaceContainer
@@ -356,12 +363,17 @@ fun NotificationCard(
             shape = dynamicCardShape,
             colors = CardDefaults.cardColors(
                 containerColor = cardBg,
+                contentColor = notificationTextColor ?: MaterialTheme.colorScheme.onSurface,
             ),
             elevation = CardDefaults.cardElevation(defaultElevation = cardElevation),
             border = cardBorder,
             modifier = Modifier
                 .fillMaxWidth()
                 .animateContentSize()
+                .swipeDownToExpand(expanded) {
+                    haptics.sheetDetent()
+                    expanded = true
+                }
                 .graphicsLayer {
                     scaleX = cardScale
                     scaleY = cardScale
@@ -521,7 +533,7 @@ fun NotificationCard(
                                             fontWeight = FontWeight.SemiBold,
                                             fontFamily = if (shadeTheme is ShadeTheme.Cyberpunk) FontFamily.Monospace else FontFamily.Default,
                                         ),
-                                    color = if (shadeTheme is ShadeTheme.Cyberpunk) Color(0xFF00F0FF) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = notificationTextColor ?: if (shadeTheme is ShadeTheme.Cyberpunk) Color(0xFF00F0FF) else MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -539,7 +551,7 @@ fun NotificationCard(
                                             fontFamily = if (shadeTheme is ShadeTheme.Cyberpunk) FontFamily.Monospace else FontFamily.Default,
                                             fontSize = if (compact) 10.sp else 11.sp,
                                         ),
-                                        color = if (shadeTheme is ShadeTheme.Cyberpunk) Color(0xFFFF007F) else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                        color = (notificationTextColor ?: if (shadeTheme is ShadeTheme.Cyberpunk) Color(0xFFFF007F) else MaterialTheme.colorScheme.onSurfaceVariant).copy(alpha = 0.5f),
                                     )
                                 }
                                 Text(
@@ -548,7 +560,7 @@ fun NotificationCard(
                                         fontFamily = if (shadeTheme is ShadeTheme.Cyberpunk) FontFamily.Monospace else FontFamily.Default,
                                         fontSize = if (compact) 10.sp else 11.sp,
                                     ),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                                    color = (notificationTextColor ?: MaterialTheme.colorScheme.onSurfaceVariant).copy(alpha = 0.75f),
                                 )
                                 if (notification.isOngoing) {
                                     Icon(
@@ -615,7 +627,7 @@ fun NotificationCard(
 
                             if (notification.isVipAlert) {
                                 Surface(
-                                    shape = shapes.chip,
+                                    shape = notificationChipShape(shadeTheme),
                                     color = when (shadeTheme) {
                                         is ShadeTheme.Cyberpunk -> Color(0xFFFF0055).copy(alpha = 0.20f)
                                         is ShadeTheme.Nothing -> Color(0xFFD71920).copy(alpha = 0.20f)
@@ -715,22 +727,22 @@ fun NotificationCard(
 
                         if (!compact) {
                             Spacer(Modifier.height(2.dp))
-                            Text(
+                            androidx.compose.material3.Text(
                                 text = displayTitle,
                                 style = MaterialTheme.typography.titleSmall.copy(
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 15.sp,
                                 ),
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = notificationTextColor ?: MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             if (displayText.isNotBlank()) {
                                 Spacer(Modifier.height(2.dp))
-                                Text(
+                                androidx.compose.material3.Text(
                                     text = displayText,
                                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 14.sp),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = notificationTextColor ?: MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = if (expanded) Int.MAX_VALUE else 3,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -743,13 +755,13 @@ fun NotificationCard(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
-                                    Text(
+                                    androidx.compose.material3.Text(
                                         text = displayTitle,
                                         style = MaterialTheme.typography.bodySmall.copy(
                                             fontWeight = FontWeight.SemiBold,
                                             fontSize = 13.5.sp,
                                         ),
-                                        color = MaterialTheme.colorScheme.onSurface,
+                                        color = notificationTextColor ?: MaterialTheme.colorScheme.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f, fill = false),
@@ -757,30 +769,30 @@ fun NotificationCard(
                                     Text(
                                         text = "— $displayText",
                                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                                        color = (notificationTextColor ?: MaterialTheme.colorScheme.onSurfaceVariant).copy(alpha = 0.85f),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f),
                                     )
                                 }
                             } else {
-                                Text(
+                                androidx.compose.material3.Text(
                                     text = displayTitle,
                                     style = MaterialTheme.typography.bodySmall.copy(
                                         fontWeight = FontWeight.SemiBold,
                                         fontSize = 13.5.sp,
                                     ),
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                    color = notificationTextColor ?: MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.padding(top = 1.dp),
                                 )
                                 if (expanded && displayText.isNotBlank()) {
                                     Spacer(Modifier.height(2.dp))
-                                    Text(
+                                    androidx.compose.material3.Text(
                                         text = displayText,
                                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = notificationTextColor ?: MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = Int.MAX_VALUE,
                                     )
                                 }
@@ -799,6 +811,7 @@ fun NotificationCard(
                         progressMax = notification.progressMax,
                         isIndeterminate = notification.isProgressIndeterminate,
                         shadeTheme = shadeTheme,
+                        notificationTextColor = notificationTextColor,
                     )
                 }
 
@@ -813,7 +826,7 @@ fun NotificationCard(
                                 val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as ClipboardManager
                                 clipboard.setPrimaryClip(ClipData.newPlainText("OTP Code", otp))
                                 isCopied = true
-                                Toast.makeText(context, "Copied $otp to clipboard", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, com.supershade.i18n.tr("Copied $otp to clipboard"), Toast.LENGTH_SHORT).show()
                             } catch (_: Exception) {}
                         },
                         shape = when (shadeTheme) {
@@ -1061,7 +1074,7 @@ fun NotificationCard(
                                 is ShadeTheme.Nothing -> RoundedCornerShape(8.dp)
                                 is ShadeTheme.Pixel -> RoundedCornerShape(50)
                                 is ShadeTheme.OneUI -> RoundedCornerShape(14.dp)
-                                else -> shapes.chip
+                                else -> notificationChipShape(shadeTheme)
                             }
                             val actionBorder = when (shadeTheme) {
                                 is ShadeTheme.Cyberpunk -> BorderStroke(1.dp, Color(0xFF00F0FF).copy(alpha = 0.40f))
@@ -1206,7 +1219,7 @@ fun NotificationCard(
                                     shape = replyShape,
                                     textStyle = MaterialTheme.typography.bodySmall.copy(
                                         fontFamily = if (shadeTheme is ShadeTheme.Cyberpunk) FontFamily.Monospace else FontFamily.Default,
-                                        color = if (shadeTheme is ShadeTheme.Cyberpunk) Color(0xFF00F0FF) else MaterialTheme.colorScheme.onSurface,
+                                        color = notificationTextColor ?: if (shadeTheme is ShadeTheme.Cyberpunk) Color(0xFF00F0FF) else MaterialTheme.colorScheme.onSurface,
                                     ),
                                     colors = OutlinedTextFieldDefaults.colors(
                                         focusedBorderColor = when (shadeTheme) {
@@ -1255,6 +1268,7 @@ private fun ThemedNotificationProgressBar(
     progressMax: Int,
     isIndeterminate: Boolean,
     shadeTheme: ShadeTheme,
+    notificationTextColor: Color?,
 ) {
     val pct = if (progressMax > 0) ((progress.toFloat() / progressMax) * 100).roundToInt().coerceIn(0, 100) else 0
     val fraction = if (progressMax > 0) (progress.toFloat() / progressMax).coerceIn(0f, 1f) else 0f
@@ -1458,7 +1472,7 @@ private fun ThemedNotificationProgressBar(
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 11.sp,
                         ),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = notificationTextColor ?: MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -1471,9 +1485,9 @@ private fun relativeTime(postTime: Long): String {
     return when {
         delta < 60_000L    -> "now"
         delta < 3_600_000L -> "${delta / 60_000}m ago"
-        delta < 86_400_000L -> java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault())
+        delta < 86_400_000L -> java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
             .format(java.util.Date(postTime))
-        else -> java.text.SimpleDateFormat("EEE h:mm a", java.util.Locale.getDefault())
+        else -> java.text.SimpleDateFormat("EEE HH:mm", java.util.Locale.getDefault())
             .format(java.util.Date(postTime))
     }
 }

@@ -3,7 +3,7 @@ name: Build
 on:
   workflow_dispatch:
   push:
-    branches: [main, develop]
+    branches: [main, develop, 'codex/**']
   pull_request:
     branches: [main]
 
@@ -16,6 +16,8 @@ jobs:
     name: Build debug APK
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout
@@ -45,3 +47,21 @@ jobs:
           name: supershade-debug-${{ github.sha }}
           path: app/build/outputs/apk/debug/*.apk
           retention-days: 7
+
+      # Publica el APK en Releases para descargarlo directo desde el teléfono.
+      # Se omite en pull requests de otros repositorios (no tienen permiso de escritura).
+      - name: Publish APK to Releases
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ github.event.pull_request.head.sha || github.sha }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          apk="SuperShade_$(TZ=America/Guayaquil date +%d-%m-%Y)_.apk"
+          cp app/build/outputs/apk/debug/*.apk "$apk"
+          gh release create "apk-${GITHUB_RUN_NUMBER}" "$apk" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$TARGET" \
+            --title "SuperShade APK #${GITHUB_RUN_NUMBER}" \
+            --notes "Compilación de prueba (debug) de la rama ${BRANCH}." \
+            --latest

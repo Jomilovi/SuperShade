@@ -11,7 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import com.supershade.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -77,7 +77,7 @@ fun UpdateDialog(
                             setMimeType("application/vnd.android.package-archive")
                         }
                         dm?.enqueue(request)
-                        android.widget.Toast.makeText(context, "Downloading update to Downloads folder...", android.widget.Toast.LENGTH_SHORT).show()
+                        android.widget.Toast.makeText(context, com.supershade.i18n.tr("Downloading update to Downloads folder..."), android.widget.Toast.LENGTH_SHORT).show()
                     } catch (_: Exception) {
                         context.startActivity(
                             Intent(Intent.ACTION_VIEW, Uri.parse(apkUrl))

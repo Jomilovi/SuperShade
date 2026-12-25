@@ -54,7 +54,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import com.supershade.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -76,6 +76,7 @@ import com.supershade.ui.shade.nothing.DotMatrixClockDisplay
 import com.supershade.ui.shade.nothing.NothingBatteryPill
 import com.supershade.ui.theme.LocalShadeShapeScheme
 import com.supershade.ui.theme.LocalShadeTheme
+import com.supershade.ui.theme.LocalShadeAmoledMode
 import com.supershade.ui.theme.ShadeTheme
 import com.supershade.ui.theme.ChamferedCornerShape
 import kotlin.math.roundToInt
@@ -85,14 +86,12 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private fun formatTime(): String =
-    SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date())
-
-private fun formatAMPM(): String =
-    SimpleDateFormat("a", Locale.getDefault()).format(Date())
-
 private fun formatDate(): String =
-    SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(Date())
+    if (com.supershade.extras.UiExtras.spanish) {
+        SimpleDateFormat("EEE, d MMM", Locale("es", "EC")).format(Date())
+    } else {
+        SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(Date())
+    }
 
 private fun formatNetSpeed(bytesPerSec: Long): String = when {
     bytesPerSec < 1_024L              -> "${bytesPerSec} B/s"
@@ -330,7 +329,7 @@ private fun CyberpunkBatteryTelemetry(
 
     Surface(
         shape = ChamferedCornerShape(4.dp),
-        color = Color(0xFF090D18),
+        color = if (LocalShadeAmoledMode.current) Color.Black else Color(0xFF090D18),
         border = BorderStroke(1.dp, Color(0xFF00F0FF).copy(alpha = 0.70f)),
         modifier = modifier,
     ) {
@@ -386,8 +385,7 @@ fun StatusBarRow(
     val shapes = LocalShadeShapeScheme.current
     val shadeTheme = LocalShadeTheme.current
 
-    var time by remember { mutableStateOf(SimpleDateFormat("h:mm", Locale.getDefault()).format(Date())) }
-    var ampm by remember { mutableStateOf(SimpleDateFormat("a", Locale.getDefault()).format(Date())) }
+    var time by remember { mutableStateOf(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())) }
     var date by remember { mutableStateOf(formatDate()) }
 
     // Battery state derived from statusBar with hardware fallback
@@ -423,8 +421,7 @@ fun StatusBarRow(
             val now = System.currentTimeMillis()
             val delayMs = (60_000L - (now % 60_000L)).coerceIn(100L, 60_000L)
             delay(delayMs)
-            time = SimpleDateFormat("h:mm", Locale.getDefault()).format(Date())
-            ampm = SimpleDateFormat("a", Locale.getDefault()).format(Date())
+            time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
             date = formatDate()
         }
     }
@@ -452,6 +449,11 @@ fun StatusBarRow(
     ) {
         // OneUI signature: large lightweight clock + date stacked on the left
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            // Reloj y, a su derecha, la velocidad de datos.
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
             // Two-part clock: large digits + smaller AM/PM — One UI style
             Row(
                 modifier = Modifier
@@ -468,7 +470,7 @@ fun StatusBarRow(
                         role = Role.Button,
                     )
                     .semantics {
-                        contentDescription = "Clock: $time $ampm. Double tap anywhere on header to sleep"
+                        contentDescription = "Clock: $time. Double tap anywhere on header to sleep"
                     },
                 verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -501,16 +503,37 @@ fun StatusBarRow(
                         },
                         color = MaterialTheme.colorScheme.onBackground,
                     )
-                    Text(
-                        text = if (shadeTheme is ShadeTheme.Cyberpunk) "// $ampm" else ampm,
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = if (shadeTheme is ShadeTheme.Cyberpunk) FontWeight.Bold else FontWeight.Light,
-                            fontFamily = if (shadeTheme is ShadeTheme.Cyberpunk) FontFamily.Monospace else null,
-                        ),
-                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
-                        modifier = Modifier.padding(bottom = 6.dp),
-                    )
                 }
+            }
+            val netContent = when (shadeTheme) {
+                is ShadeTheme.Cyberpunk -> {
+                    val rx = if (netDown.isNotEmpty()) "RX:$netDown" else ""
+                    val tx = if (netUp.isNotEmpty()) "TX:$netUp" else ""
+                    listOf(rx, tx).filter { it.isNotEmpty() }.joinToString("\n")
+                }
+                is ShadeTheme.Nothing -> {
+                    val d = if (netDown.isNotEmpty()) "D:$netDown" else ""
+                    val u = if (netUp.isNotEmpty()) "U:$netUp" else ""
+                    listOf(d, u).filter { it.isNotEmpty() }.joinToString("\n")
+                }
+                else -> {
+                    val d = if (netDown.isNotEmpty()) "↓ $netDown" else ""
+                    val u = if (netUp.isNotEmpty()) "↑ $netUp" else ""
+                    listOf(d, u).filter { it.isNotEmpty() }.joinToString("\n")
+                }
+            }
+            if (netContent.isNotEmpty()) {
+                Text(
+                    text = netContent,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = if (shadeTheme is ShadeTheme.Cyberpunk) FontFamily.Monospace else null,
+                        letterSpacing = if (shadeTheme is ShadeTheme.Nothing) 0.8.sp else 0.sp,
+                        fontSize = if (shadeTheme is ShadeTheme.Cyberpunk) 10.sp else 11.sp,
+                    ),
+                    maxLines = 2,
+                    color = if (shadeTheme is ShadeTheme.Cyberpunk) Color(0xFF00F0FF).copy(alpha = 0.75f) else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                )
+            }
             }
             val displayDate = when (shadeTheme) {
                 is ShadeTheme.Cyberpunk -> "[SYS.DAT // $date]"
@@ -538,34 +561,6 @@ fun StatusBarRow(
                     }
                     .padding(vertical = 2.dp),
             )
-            val netContent = when (shadeTheme) {
-                is ShadeTheme.Cyberpunk -> {
-                    val rx = if (netDown.isNotEmpty()) "RX:$netDown" else ""
-                    val tx = if (netUp.isNotEmpty()) "TX:$netUp" else ""
-                    listOf(rx, tx).filter { it.isNotEmpty() }.joinToString(" ")
-                }
-                is ShadeTheme.Nothing -> {
-                    val d = if (netDown.isNotEmpty()) "D:$netDown" else ""
-                    val u = if (netUp.isNotEmpty()) "U:$netUp" else ""
-                    listOf(d, u).filter { it.isNotEmpty() }.joinToString(" • ")
-                }
-                else -> {
-                    val d = if (netDown.isNotEmpty()) "↓ $netDown" else ""
-                    val u = if (netUp.isNotEmpty()) "↑ $netUp" else ""
-                    listOf(d, u).filter { it.isNotEmpty() }.joinToString("  ")
-                }
-            }
-            if (netContent.isNotEmpty()) {
-                Text(
-                    text = if (shadeTheme is ShadeTheme.Cyberpunk) "[NET // $netContent]" else if (shadeTheme is ShadeTheme.Nothing) "NET • $netContent" else netContent,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = if (shadeTheme is ShadeTheme.Cyberpunk) FontFamily.Monospace else null,
-                        letterSpacing = if (shadeTheme is ShadeTheme.Nothing) 0.8.sp else 0.sp,
-                        fontSize = if (shadeTheme is ShadeTheme.Cyberpunk) 10.sp else 11.sp,
-                    ),
-                    color = if (shadeTheme is ShadeTheme.Cyberpunk) Color(0xFF00F0FF).copy(alpha = 0.75f) else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                )
-            }
         }
 
         // Center space: double-tap to lock screen without interfering with buttons

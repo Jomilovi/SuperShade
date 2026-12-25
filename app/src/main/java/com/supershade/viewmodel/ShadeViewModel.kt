@@ -190,6 +190,10 @@ class ShadeViewModel(
             .onEach { a -> _state.update { it.copy(accentColor = a) } }
             .launchIn(viewModelScope)
 
+        settings.shadeColorCustomization
+            .onEach { colors -> _state.update { it.copy(shadeColors = colors) } }
+            .launchIn(viewModelScope)
+
         settings.tileShape
             .onEach { shape -> _state.update { it.copy(tileShape = shape) } }
             .launchIn(viewModelScope)
@@ -232,6 +236,10 @@ class ShadeViewModel(
 
         settings.notificationDensity
             .onEach { density -> _state.update { it.copy(notificationDensity = density) } }
+            .launchIn(viewModelScope)
+
+        settings.notificationTextSize
+            .onEach { size -> _state.update { it.copy(notificationTextSize = size) } }
             .launchIn(viewModelScope)
 
         settings.deviceControlMode
@@ -364,7 +372,7 @@ class ShadeViewModel(
             currentTiles.add(toIndex, moved)
             _state.update { it.copy(tiles = currentTiles) }
             viewModelScope.launch {
-                settings.setEnabledTiles(currentTiles.map { it.id })
+                settings.setEnabledTiles(currentTiles.map { canonicalTileId(it.id) })
             }
         }
     }
@@ -439,12 +447,17 @@ class ShadeViewModel(
             id.contains("wifi") || id.contains("internet") -> {
                 val cm = context.getSystemService(ConnectivityManager::class.java)
                 val info = context.connectedWifiInfo()
+                val wifiConnected = try {
+                    val activeNetwork = cm?.activeNetwork
+                    activeNetwork != null && cm.getNetworkCapabilities(activeNetwork)
+                        ?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true
+                } catch (_: Exception) { false }
                 val ssid = if (tile.isActive) {
                     context.connectedWifiSsid()
                         ?: context.wifiNetworkNameAccessHint()
-                        ?: "Connected Wi-Fi"
+                        ?: if (wifiConnected) "Conectado" else "Sin conexión"
                 } else {
-                    "Wi-Fi Disconnected"
+                    "Wi-Fi apagado"
                 }
 
                 val freq = info?.frequency ?: 0

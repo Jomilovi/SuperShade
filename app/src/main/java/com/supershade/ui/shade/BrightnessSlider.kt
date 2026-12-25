@@ -30,7 +30,7 @@ import androidx.compose.material.icons.filled.BrightnessMedium
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import com.supershade.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -61,6 +61,7 @@ import com.supershade.haptics.SuperHaptics
 import com.supershade.ui.theme.ChamferedCornerShape
 import com.supershade.ui.theme.LocalShadeShapeScheme
 import com.supershade.ui.theme.LocalShadeTheme
+import com.supershade.ui.theme.LocalShadeColorCustomization
 import com.supershade.ui.theme.ShadeTheme
 import com.supershade.ui.theme.getCardBorder
 import androidx.compose.ui.text.font.FontFamily
@@ -195,9 +196,10 @@ fun BrightnessSlider(
     val shadeTheme = LocalShadeTheme.current
     val primaryColor = MaterialTheme.colorScheme.primary
     val secondaryColor = MaterialTheme.colorScheme.secondary
+    val customSliderColor = LocalShadeColorCustomization.current.brightnessSlider
 
-    val fillGradient = remember(shadeTheme, primaryColor, secondaryColor, isAuto) {
-        val baseColors = when (shadeTheme) {
+    val fillGradient = remember(shadeTheme, primaryColor, secondaryColor, isAuto, customSliderColor) {
+        val baseColors = customSliderColor?.let { listOf(it, it) } ?: when (shadeTheme) {
             is ShadeTheme.Cyberpunk -> listOf(primaryColor, secondaryColor)
             is ShadeTheme.Nothing -> listOf(primaryColor, primaryColor.copy(alpha = 0.85f))
             is ShadeTheme.Pixel, is ShadeTheme.PureMaterial -> listOf(primaryColor, primaryColor)

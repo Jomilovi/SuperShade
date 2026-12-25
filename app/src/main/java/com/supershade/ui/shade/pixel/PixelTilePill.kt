@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -29,7 +30,7 @@ import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.supershade.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -40,6 +41,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -49,11 +51,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.supershade.domain.tile.TileCapability
 import com.supershade.domain.tile.TileDefinition
+import com.supershade.domain.tile.canonicalTileId
 import com.supershade.haptics.LocalSuperHaptics
 import com.supershade.haptics.SuperHaptics
 import com.supershade.ui.shade.tileIcon
 import com.supershade.ui.theme.M3ExpressiveMotion
 import com.supershade.ui.theme.M3ExpressiveShapes
+import com.supershade.ui.theme.LocalShadeColorCustomization
 import com.supershade.ui.theme.getCardBorder
 import com.supershade.ui.theme.rememberMorphShape
 import com.supershade.settings.TileShape
@@ -79,6 +83,7 @@ fun PixelTilePill(
     onLongClick: (() -> Unit)? = null,
     onRemove: (() -> Unit)? = null,
     isEditing: Boolean = false,
+    isPrimaryTile: Boolean = false,
     isDragging: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
@@ -87,6 +92,7 @@ fun PixelTilePill(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val isActive = tile.isActive
+    val appliedTileShape = if (isPrimaryTile) TileShape.ROUNDED_RECTANGLE else tileShape
 
     // 1. Reactive Outer Corner Radius Morphing (Android 16 M3E: 28dp pill -> 14dp expressive squircle)
     val outerCornerRadius by animateDpAsState(
@@ -152,7 +158,7 @@ fun PixelTilePill(
     val pillBgColor by animateColorAsState(
         targetValue = when {
             isEditing -> MaterialTheme.colorScheme.surfaceContainerHigh
-            isActive && tileShape.isOutlineStyle() -> MaterialTheme.colorScheme.surfaceContainerHigh
+            isActive && appliedTileShape.isOutlineStyle() -> MaterialTheme.colorScheme.surfaceContainerHigh
             isActive -> MaterialTheme.colorScheme.primary
             else -> MaterialTheme.colorScheme.surfaceContainerHigh
         },
@@ -163,8 +169,8 @@ fun PixelTilePill(
     val onPillColor by animateColorAsState(
         targetValue = when {
             isEditing -> MaterialTheme.colorScheme.onSurface
-            isActive && tileShape.isOutlineStyle() -> MaterialTheme.colorScheme.primary
-            isActive -> MaterialTheme.colorScheme.onPrimary
+            isActive && appliedTileShape.isOutlineStyle() -> LocalShadeColorCustomization.current.activeControlText ?: MaterialTheme.colorScheme.primary
+            isActive -> LocalShadeColorCustomization.current.activeControlText ?: MaterialTheme.colorScheme.onPrimary
             else -> MaterialTheme.colorScheme.onSurface
         },
         animationSpec = M3ExpressiveMotion.effectsDefault(),
@@ -184,7 +190,7 @@ fun PixelTilePill(
     val iconTint by animateColorAsState(
         targetValue = when {
             isEditing -> MaterialTheme.colorScheme.onSurfaceVariant
-            isActive -> MaterialTheme.colorScheme.onPrimary
+            isActive -> LocalShadeColorCustomization.current.activeControlText ?: MaterialTheme.colorScheme.onPrimary
             else -> MaterialTheme.colorScheme.onSurfaceVariant
         },
         animationSpec = M3ExpressiveMotion.effectsDefault(),
@@ -196,6 +202,9 @@ fun PixelTilePill(
         tile.id.lowercase().contains("mute") || tile.id.lowercase().contains("sound") -> tile.subtitle ?: tile.label
         else -> tile.label.ifBlank { com.supershade.domain.tile.humanizeTileLabel(tile.id) }
     }
+    val isNetworkTile = tile.id.lowercase().let { it.contains("wifi") || it.contains("internet") } ||
+        canonicalTileId(tile.id) == "cell"
+    val showNetworkName = isNetworkTile && !isEditing
     val subtitleText = when {
         tile.id.lowercase().contains("rotation") -> if (isActive) "On" else "Off"
         tile.id.lowercase().contains("mute") || tile.id.lowercase().contains("sound") -> if (isActive) "Active" else "Off"
@@ -203,18 +212,20 @@ fun PixelTilePill(
     }
     val isExpandable = tile.id in setOf("internet", "wifi", "bt", "bluetooth", "hotspot", "dnd", "mute", "sound", "volume")
 
-    val pillShape = if (tileShape == TileShape.SQUIRCLE) {
+    val pillShape = if (isPrimaryTile) {
+        RoundedCornerShape(18.dp)
+    } else if (tileShape == TileShape.SQUIRCLE) {
         RoundedCornerShape(outerCornerRadius)
     } else {
         ShadeShapeScheme.fromTileShape(tileShape).tile
     }
     val sizeScale = (tileHeightDp.toFloat() / TileSize.STANDARD.heightDp).coerceIn(0.72f, 1.38f)
     val tileBorder = when {
-        tileShape.isOutlineStyle() && tileShape != TileShape.CIRCLE_DASH -> androidx.compose.foundation.BorderStroke(
+        appliedTileShape.isOutlineStyle() && appliedTileShape != TileShape.CIRCLE_DASH -> androidx.compose.foundation.BorderStroke(
             if (isActive) 1.7.dp else 1.dp,
             if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
         )
-        tileShape == TileShape.CIRCLE_DASH -> androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        appliedTileShape == TileShape.CIRCLE_DASH -> androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         else -> getCardBorder(alpha = if (isActive) 0.12f else 0.30f)
     }
 
@@ -254,16 +265,18 @@ fun PixelTilePill(
                 )
                 .semantics {
                     role = Role.Switch
+                    contentDescription = tile.label.ifBlank { com.supershade.domain.tile.humanizeTileLabel(tile.id) }
                     stateDescription = if (isActive) "Active" else "Inactive"
                 },
         ) {
             Box(Modifier.fillMaxSize()) {
-            TileShapeDecoration(tileShape, isActive)
+            TileShapeDecoration(appliedTileShape, isActive)
             Row(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = 10.dp * sizeScale.coerceIn(0.9f, 1.1f), vertical = 10.dp * sizeScale.coerceIn(0.9f, 1.1f)),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = if (isPrimaryTile || isEditing || isNetworkTile) Arrangement.Start else Arrangement.Center,
             ) {
                 // Morphing Squircle / Circle Icon Container
                 Box(
@@ -313,15 +326,19 @@ fun PixelTilePill(
                 }
             }
 
-            Spacer(modifier = Modifier.width(10.dp))
+            if (isPrimaryTile || isEditing || isNetworkTile) Spacer(modifier = Modifier.width(10.dp))
 
                 // Title and Subtitle with Live Dot
-                Column(
+                if (isPrimaryTile || isEditing || isNetworkTile) Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Text(
                         text = displayLabel,
+                        modifier = if (showNetworkName) {
+                            Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE)
+                        } else Modifier,
+                        softWrap = !showNetworkName,
                         style = MaterialTheme.typography.labelLarge.copy(
                             fontWeight = FontWeight.Bold,
                             fontSize = (14f * sizeScale).coerceIn(11f, 18f).sp,
@@ -329,7 +346,7 @@ fun PixelTilePill(
                         ),
                         color = onPillColor,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        overflow = if (showNetworkName) TextOverflow.Clip else TextOverflow.Ellipsis,
                     )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -357,7 +374,7 @@ fun PixelTilePill(
                 }
 
                 // Trailing expander chevron for expandable tiles
-                if (isExpandable && !isEditing) {
+                if (isExpandable && !isEditing && (isPrimaryTile || isEditing)) {
                     Icon(
                         imageVector = Icons.Default.ChevronRight,
                         contentDescription = null,

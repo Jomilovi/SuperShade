@@ -43,6 +43,7 @@ import com.supershade.ui.settings.SettingsScreen
 import com.supershade.ui.theme.BackdropTheme
 import com.supershade.ui.theme.ShadeTheme
 import com.supershade.ui.theme.SuperShadeAppTheme
+import com.supershade.ui.theme.LocalShadeColorCustomization
 import com.supershade.ui.update.UpdateDialog
 import com.supershade.ui.update.WhatsNewSheet
 import com.supershade.viewmodel.ShadeViewModel
@@ -73,10 +74,14 @@ class MainActivity : ComponentActivity() {
             val theme by settings.theme.collectAsState(initial = ShadeTheme.OneUI)
             val darkThemeMode by settings.darkThemeMode.collectAsState(initial = com.supershade.ui.theme.DarkThemeMode.SYSTEM)
             val accentColor by settings.accentColor.collectAsState(initial = com.supershade.settings.AccentColor.GALAXY_BLUE)
+            val shadeColors by settings.shadeColorCustomization.collectAsState(initial = com.supershade.ui.theme.ShadeColorCustomization())
             val monetAccentStrength by settings.monetAccentStrength.collectAsState(initial = 1.0f)
             val backdropTheme by settings.backdropTheme.collectAsState(initial = BackdropTheme.FROSTED_GLASS)
             val backdropOpacity by settings.backdropOpacity.collectAsState(initial = 0.78f)
             val notificationDensity by settings.notificationDensity.collectAsState(initial = com.supershade.settings.NotificationDensity.BALANCED)
+            val notificationTextSize by settings.notificationTextSize.collectAsState(initial = com.supershade.settings.NotificationTextSize.NORMAL)
+            val headsUpTextSize by settings.headsUpTextSize.collectAsState(initial = com.supershade.settings.HeadsUpTextSize.NORMAL)
+            val mobileDataCustomName by settings.mobileDataCustomName.collectAsState(initial = "")
             val isActive by settings.isActive.collectAsState(initial = false)
             val blockSystemShade by settings.blockSystemShade.collectAsState(initial = true)
             val tileShape by settings.tileShape.collectAsState(initial = com.supershade.settings.TileShape.SQUIRCLE)
@@ -98,7 +103,11 @@ class MainActivity : ComponentActivity() {
             val showWhatsNew by updateRepo.showWhatsNew.collectAsState()
             val previousVersion by updateRepo.previousVersion.collectAsState()
 
-            SuperShadeAppTheme(mode = darkThemeMode, accentColor = accentColor) {
+            CompositionLocalProvider(LocalShadeColorCustomization provides shadeColors) {
+            SuperShadeAppTheme(
+                mode = if (com.supershade.extras.UiExtras.pureBlack) com.supershade.ui.theme.DarkThemeMode.AMOLED else darkThemeMode,
+                accentColor = accentColor,
+            ) {
                 // Re-checked on every resume and reactively via Shizuku listener so user sees instant feedback
                 val shizukuPermGrantedFlow by connector.hasPermissionFlow.collectAsState()
                 var notifAccessGranted by remember { mutableStateOf(isNotificationAccessGranted()) }
@@ -107,11 +116,18 @@ class MainActivity : ComponentActivity() {
                 var writeSettingsGranted by remember { mutableStateOf(Settings.System.canWrite(this)) }
                 var accessibilityGranted by remember { mutableStateOf(isAccessibilityServiceEnabled()) }
                 var wifiNetworkNamePermissionGranted by remember { mutableStateOf(hasWifiNetworkNamePermission()) }
+                var bluetoothConnectPermissionGranted by remember { mutableStateOf(hasBluetoothConnectPermission()) }
                 val wifiNetworkNamePermissionLauncher = rememberLauncherForActivityResult(
-                    contract = ActivityResultContracts.RequestPermission(),
+                    contract = ActivityResultContracts.RequestMultiplePermissions(),
                 ) {
                     wifiNetworkNamePermissionGranted = hasWifiNetworkNamePermission()
                     if (wifiNetworkNamePermissionGranted) shadeViewModel.refreshQuickSettingsTiles()
+                }
+                val bluetoothConnectPermissionLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.RequestPermission(),
+                ) {
+                    bluetoothConnectPermissionGranted = hasBluetoothConnectPermission()
+                    if (bluetoothConnectPermissionGranted) shadeViewModel.refreshQuickSettingsTiles()
                 }
 
                 DisposableEffect(lifecycleOwner) {
@@ -128,6 +144,9 @@ class MainActivity : ComponentActivity() {
                                 shadeViewModel.refreshQuickSettingsTiles()
                             }
                             wifiNetworkNamePermissionGranted = hasWifiNamePermission
+                            val hasBluetoothPermission = hasBluetoothConnectPermission()
+                            if (hasBluetoothPermission && !bluetoothConnectPermissionGranted) shadeViewModel.refreshQuickSettingsTiles()
+                            bluetoothConnectPermissionGranted = hasBluetoothPermission
                             if (isActive && notifAccessGranted && overlayGranted) {
                                 toggleShadeService(true)
                             }
@@ -177,19 +196,47 @@ class MainActivity : ComponentActivity() {
                         writeSettingsGranted = writeSettingsGranted,
                         accessibilityGranted = accessibilityGranted,
                         wifiNetworkNamePermissionGranted = wifiNetworkNamePermissionGranted,
+                        bluetoothConnectPermissionGranted = bluetoothConnectPermissionGranted,
                         onRequestWifiNetworkNamePermission = {
-                            wifiNetworkNamePermissionLauncher.launch(wifiNetworkNamePermission())
+                            wifiNetworkNamePermissionLauncher.launch(
+                                arrayOf(
+                                    Manifest.permission.ACCESS_FINE_LOCATION,
+                                    Manifest.permission.ACCESS_COARSE_LOCATION,
+                                )
+                            )
+                        },
+                        onRequestBluetoothConnectPermission = {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                bluetoothConnectPermissionLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
+                            }
                         },
                         shadeActive = isActive,
                         blockSystemShade = blockSystemShade,
                         selectedTheme = theme,
                         selectedAccentColor = accentColor,
+                        shadeColors = shadeColors,
+                        onShadeColorChange = { target, color -> scope.launch { settings.setShadeColor(target, color) } },
+                        onAccentPaletteColorChange = { color -> scope.launch { settings.setCustomAccentColor(color) } },
                         backdropTheme = backdropTheme,
                         backdropOpacity = backdropOpacity,
                         notificationDensity = notificationDensity,
                         onNotificationDensityChange = { newDensity ->
                             superHaptics.sliderTick()
                             scope.launch { settings.setNotificationDensity(newDensity) }
+                        },
+                        notificationTextSize = notificationTextSize,
+                        onNotificationTextSizeChange = { newSize ->
+                            superHaptics.sliderTick()
+                            scope.launch { settings.setNotificationTextSize(newSize) }
+                        },
+                        headsUpTextSize = headsUpTextSize,
+                        onHeadsUpTextSizeChange = { size ->
+                            superHaptics.sliderTick()
+                            scope.launch { settings.setHeadsUpTextSize(size) }
+                        },
+                        mobileDataCustomName = mobileDataCustomName,
+                        onMobileDataCustomNameChange = { name ->
+                            scope.launch { settings.setMobileDataCustomName(name) }
                         },
                         classificationMode = classificationMode,
                         onClassificationModeChange = { mode ->
@@ -332,14 +379,14 @@ class MainActivity : ComponentActivity() {
                                     is com.supershade.domain.update.UpdateCheckResult.UpToDate -> {
                                         android.widget.Toast.makeText(
                                             this@MainActivity,
-                                            "SuperShade is up to date (v${result.currentVersion})",
+                                            com.supershade.i18n.tr("SuperShade is up to date (v${result.currentVersion})"),
                                             android.widget.Toast.LENGTH_SHORT,
                                         ).show()
                                     }
                                     is com.supershade.domain.update.UpdateCheckResult.Error -> {
                                         android.widget.Toast.makeText(
                                             this@MainActivity,
-                                            "Update check: ${result.message}",
+                                            com.supershade.i18n.tr("Update check: ${result.message}"),
                                             android.widget.Toast.LENGTH_SHORT,
                                         ).show()
                                     }
@@ -428,6 +475,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             }
+            }
         }
     }
 
@@ -456,14 +504,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun wifiNetworkNamePermission(): String = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        Manifest.permission.NEARBY_WIFI_DEVICES
-    } else {
-        Manifest.permission.ACCESS_FINE_LOCATION
-    }
-
     private fun hasWifiNetworkNamePermission(): Boolean =
-        checkSelfPermission(wifiNetworkNamePermission()) == PackageManager.PERMISSION_GRANTED
+        checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    private fun hasBluetoothConnectPermission(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
 
     private fun toggleShadeService(enable: Boolean) {
         val intent = Intent(this, ShadeService::class.java)

@@ -40,7 +40,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.supershade.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -151,7 +151,7 @@ fun PixelMediaCard(
                 }
 
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
+                    androidx.compose.material3.Text(
                         text = media.title.ifEmpty { "Unknown Title" },
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onSurface,
@@ -159,7 +159,7 @@ fun PixelMediaCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     if (media.artist.isNotBlank()) {
-                        Text(
+                        androidx.compose.material3.Text(
                             text = media.artist,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -280,7 +280,7 @@ fun PixelMediaCard(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    Text(
+                    androidx.compose.material3.Text(
                         text = media.title.ifEmpty { "Unknown Title" },
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.Bold,
@@ -291,7 +291,7 @@ fun PixelMediaCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Spacer(Modifier.height(2.dp))
-                    Text(
+                    androidx.compose.material3.Text(
                         text = media.artist.ifEmpty { "Unknown Artist" },
                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
