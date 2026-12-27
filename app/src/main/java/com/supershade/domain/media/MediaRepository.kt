@@ -7,7 +7,7 @@ import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Handler
-import android.os.Looper
+import android.os.HandlerThread
 import com.supershade.service.NotificationCollector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,11 +21,22 @@ class MediaRepository(private val context: Context) {
     private val sessionManager: MediaSessionManager =
         context.getSystemService(MediaSessionManager::class.java)
 
-    private val mainHandler = Handler(Looper.getMainLooper())
-    private var activeController: MediaController? = null
+    // Leer carátulas y metadatos (YouTube, TikTok, Waze...) puede tardar: va en un hilo aparte.
+    private val mediaThread = HandlerThread("supershade-media").apply { start() }
+    private val mediaHandler = Handler(mediaThread.looper)
+    @Volatile private var activeController: MediaController? = null
 
     // Bug 1: track whether the listener was successfully registered
     private var listenerRegistered = false
+
+    private val refreshNow = Runnable {
+        try {
+            val component = ComponentName(context, NotificationCollector::class.java)
+            trackBestController(sessionManager.getActiveSessions(component))
+        } catch (_: SecurityException) {
+            _media.value = null
+        } catch (_: Exception) {}
+    }
 
     private val controllerCallback = object : MediaController.Callback() {
         override fun onPlaybackStateChanged(state: PlaybackState?) = updateFromActive()
@@ -45,7 +56,7 @@ class MediaRepository(private val context: Context) {
     init {
         try {
             val component = ComponentName(context, NotificationCollector::class.java)
-            sessionManager.addOnActiveSessionsChangedListener(sessionsListener, component, mainHandler)
+            sessionManager.addOnActiveSessionsChangedListener(sessionsListener, component, mediaHandler)
             // Bug 1: only set to true after the call succeeds
             listenerRegistered = true
             refresh()
@@ -53,12 +64,8 @@ class MediaRepository(private val context: Context) {
     }
 
     fun refresh() {
-        try {
-            val component = ComponentName(context, NotificationCollector::class.java)
-            trackBestController(sessionManager.getActiveSessions(component))
-        } catch (_: SecurityException) {
-            _media.value = null
-        }
+        mediaHandler.removeCallbacks(refreshNow)
+        mediaHandler.post(refreshNow)
     }
 
     fun play() { activeController?.transportControls?.play() }
@@ -68,6 +75,7 @@ class MediaRepository(private val context: Context) {
     fun seekTo(positionMs: Long) { activeController?.transportControls?.seekTo(positionMs) }
 
     fun dispose() {
+        mediaHandler.removeCallbacksAndMessages(null)
         activeController?.unregisterCallback(controllerCallback)
         activeController = null
         // Bug 1: guard remove call so it only runs when the listener was registered
@@ -90,7 +98,7 @@ class MediaRepository(private val context: Context) {
         if (best?.sessionToken != activeController?.sessionToken) {
             activeController?.unregisterCallback(controllerCallback)
             activeController = best
-            activeController?.registerCallback(controllerCallback, mainHandler)
+            activeController?.registerCallback(controllerCallback, mediaHandler)
         }
         updateFromController(best)
     }

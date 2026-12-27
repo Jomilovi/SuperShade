@@ -114,7 +114,8 @@ class ShadeWindowManager(
     private fun applyBackdropTheme(backdrop: BackdropTheme, opacity: Float = 0.78f) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val density = context.resources.displayMetrics.density
-            if (opacity >= 0.99f || backdrop == BackdropTheme.OPAQUE) {
+            // Con fondo negro puro el desenfoque no se ve, pero cargaba la GPU sobre video y mapas.
+            if (com.supershade.extras.UiExtras.pureBlack || opacity >= 0.99f || backdrop == BackdropTheme.OPAQUE) {
                 @Suppress("DEPRECATION")
                 params.flags = params.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND.inv()
                 params.blurBehindRadius = 0

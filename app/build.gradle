@@ -52,6 +52,9 @@ android {
         }
         debug {
             signingConfig signingConfigs.debug
+            // Sin modo depuración Compose corre mucho más rápido; mismo ID y firma,
+            // así el APK se sigue instalando como actualización.
+            debuggable false
             minifyEnabled false
             applicationIdSuffix ".debug"
             versionNameSuffix "-debug"

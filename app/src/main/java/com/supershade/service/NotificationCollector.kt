@@ -8,6 +8,8 @@ import android.util.Log
 import com.supershade.domain.notification.NotificationRepository
 import org.koin.android.ext.android.inject
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Listens for posted/removed notifications from the system and forwards them
@@ -22,6 +24,23 @@ class NotificationCollector : NotificationListenerService() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val pendingCancellationChecks = ConcurrentHashMap.newKeySet<String>()
 
+    // Las notificaciones se procesan fuera del hilo principal (un solo hilo, conserva el orden):
+    // hacerlo en el principal congelaba el panel y provocaba "SuperShade no responde".
+    private val worker = Executors.newSingleThreadExecutor()
+    private val refreshQueued = AtomicBoolean(false)
+
+    private fun inBackground(block: () -> Unit) {
+        try {
+            worker.execute {
+                try {
+                    block()
+                } catch (error: Exception) {
+                    Log.w("NotificationCollector", "Notification processing failed", error)
+                }
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {}
+    }
+
     companion object {
         @Volatile var instance: NotificationCollector? = null
             private set
@@ -30,12 +49,12 @@ class NotificationCollector : NotificationListenerService() {
     private val repository: NotificationRepository by inject()
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
-        repository.onNotificationPosted(sbn)
+        inBackground { repository.onNotificationPosted(sbn) }
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         pendingCancellationChecks.remove(sbn.key)
-        repository.onNotificationRemoved(sbn.key)
+        inBackground { repository.onNotificationRemoved(sbn.key) }
     }
 
     override fun onListenerConnected() {
@@ -115,9 +134,18 @@ class NotificationCollector : NotificationListenerService() {
     }
 
     fun refreshNotifications() {
-        try {
-            val current = activeNotifications ?: return
-            current.forEach { repository.onNotificationPosted(it) }
-        } catch (_: Exception) {}
+        // Aperturas seguidas del panel comparten una sola recarga pendiente.
+        if (!refreshQueued.compareAndSet(false, true)) return
+        inBackground {
+            refreshQueued.set(false)
+            val current = activeNotifications ?: return@inBackground
+            // Una recarga no es una notificación nueva: no debe mostrar avisos emergentes.
+            current.forEach { repository.onNotificationPosted(it, showHeadsUp = false) }
+        }
+    }
+
+    override fun onDestroy() {
+        worker.shutdown()
+        super.onDestroy()
     }
 }

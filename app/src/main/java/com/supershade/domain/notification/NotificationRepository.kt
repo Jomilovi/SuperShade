@@ -116,7 +116,7 @@ class NotificationRepository(
     var snoozer: ((String, Long) -> Unit)? = null
 
     // key → timestamp when snooze expires; in-memory only, reset on service restart
-    private val snoozedUntil = mutableMapOf<String, Long>()
+    private val snoozedUntil = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
     private fun sortNotifications(list: List<ShadeNotification>): List<ShadeNotification> {
         val pinned = _pinnedKeys.value
