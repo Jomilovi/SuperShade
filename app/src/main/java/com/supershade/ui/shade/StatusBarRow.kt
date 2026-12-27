@@ -385,7 +385,7 @@ fun StatusBarRow(
     val shapes = LocalShadeShapeScheme.current
     val shadeTheme = LocalShadeTheme.current
 
-    var time by remember { mutableStateOf(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())) }
+    var time by remember { mutableStateOf(com.supershade.util.ClockFormat.hourMinute(Date())) }
     var date by remember { mutableStateOf(formatDate()) }
 
     // Battery state derived from statusBar with hardware fallback
@@ -421,7 +421,7 @@ fun StatusBarRow(
             val now = System.currentTimeMillis()
             val delayMs = (60_000L - (now % 60_000L)).coerceIn(100L, 60_000L)
             delay(delayMs)
-            time = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+            time = com.supershade.util.ClockFormat.hourMinute(Date())
             date = formatDate()
         }
     }

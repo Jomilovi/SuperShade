@@ -1106,7 +1106,7 @@ fun NotificationCard(
                                     if (action.replyInput != null) {
                                         replyingAction = action
                                     } else {
-                                        try { action.pendingIntent?.send() } catch (_: Exception) {}
+                                        com.supershade.util.PendingIntents.send(action.pendingIntent, what = "action")
                                     }
                                 },
                                 interactionSource = actionInteraction,
@@ -1161,7 +1161,7 @@ fun NotificationCard(
                                     arrayOf(ri), intent,
                                     android.os.Bundle().apply { putCharSequence(ri.resultKey, replyText) }
                                 )
-                                try { action.pendingIntent?.send(context, 0, intent) } catch (_: Exception) {}
+                                com.supershade.util.PendingIntents.send(action.pendingIntent, context, intent, what = "reply")
                                 onReply?.invoke(notification, replyText)
                                 replyingAction = null
                             }
@@ -1489,9 +1489,7 @@ private fun relativeTime(postTime: Long): String {
     return when {
         delta < 60_000L    -> "now"
         delta < 3_600_000L -> "${delta / 60_000}m ago"
-        delta < 86_400_000L -> java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
-            .format(java.util.Date(postTime))
-        else -> java.text.SimpleDateFormat("EEE HH:mm", java.util.Locale.getDefault())
-            .format(java.util.Date(postTime))
+        delta < 86_400_000L -> com.supershade.util.ClockFormat.time(java.util.Date(postTime))
+        else -> com.supershade.util.ClockFormat.dayTime(java.util.Date(postTime))
     }
 }

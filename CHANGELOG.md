@@ -5,6 +5,15 @@ Releases follow [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.9.38] — 2026-12-27
+
+### Cambios (incorporados del SuperShade original 1.9.37)
+- Las notificaciones y sus botones se abren en Android 14 o superior.
+- El reloj respeta el ajuste de 12/24 horas del teléfono.
+- Se registra el motivo al descartar notificaciones y los fallos quedan en el registro.
+
+---
+
 ## [1.9.37] — 2026-12-27
 
 ### Cambios
