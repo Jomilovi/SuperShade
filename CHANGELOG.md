@@ -5,6 +5,15 @@ Releases follow [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.9.37] — 2026-12-27
+
+### Cambios
+- El encabezado de conversaciones ya no apila la hora cuando el nombre es largo.
+- Nueva sección de ajustes para notificaciones emergentes.
+- El APK se publica con la versión en el nombre.
+
+---
+
 ## [1.9.36] — 2026-10-06
 
 ### Added & Enhanced (One UI 9, Pixel Expressive, Nothing OS 3.0 & Cyberpunk HUD Theme Polish)

@@ -73,6 +73,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.ui.layout.ContentScale
 import com.supershade.i18n.Text
+import com.supershade.extras.UiExtras
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -188,8 +191,54 @@ class HeadsUpOverlay(
     /**
      * Displays a peek card for [notification].
      */
-    fun show(notification: ShadeNotification, autoDismissMs: Long = 4_500L) {
-        handler.post {
+    fun show(notification: ShadeNotification) {
+        if (!UiExtras.headsUpEnabled) return
+        if (UiExtras.headsUpHideFullscreen && probeView == null) {
+            // Primera vez: la sonda necesita un instante para recibir el estado de las barras.
+            handler.post {
+                attachProbe()
+                handler.postDelayed({ present(notification) }, 150L)
+            }
+        } else {
+            handler.post { present(notification) }
+        }
+    }
+
+    // Ventana invisible de 1 px que indica si la app visible ocultó la barra de estado.
+    private var probeView: android.view.View? = null
+
+    private fun attachProbe() {
+        if (probeView != null) return
+        val probeParams = WindowManager.LayoutParams(
+            1, 1,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            alpha = 0f
+        }
+        val view = android.view.View(context)
+        try {
+            wm.addView(view, probeParams)
+            probeView = view
+        } catch (_: Exception) {}
+    }
+
+    private fun isFullscreen(): Boolean {
+        val view = probeView ?: return false
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            view.rootWindowInsets?.isVisible(android.view.WindowInsets.Type.statusBars()) == false
+        } else {
+            // Sin barra de estado, la sonda queda en el borde superior de la pantalla.
+            val location = IntArray(2)
+            view.getLocationOnScreen(location)
+            view.isAttachedToWindow && location[1] == 0
+        }
+    }
+
+    private fun present(notification: ShadeNotification) {
+            if (UiExtras.headsUpHideFullscreen && isFullscreen()) return
             dismissCurrent()
             val owner = HeadsUpLifecycleOwner()
             currentLifecycleOwner = owner
@@ -286,15 +335,14 @@ class HeadsUpOverlay(
                 owner.destroy()
                 currentView = null
                 currentLifecycleOwner = null
-                return@post
+                return
             }
 
             val token = Any()
             currentDismissToken = token
             handler.postDelayed({
                 if (currentDismissToken === token) dismissCurrent()
-            }, autoDismissMs)
-        }
+            }, UiExtras.headsUpSeconds * 1_000L)
     }
 
     /**
@@ -400,6 +448,8 @@ class HeadsUpOverlay(
     fun destroy() {
         handler.removeCallbacksAndMessages(null)
         dismissCurrent()
+        probeView?.let { try { wm.removeView(it) } catch (_: Exception) {} }
+        probeView = null
     }
 
     private fun dismissCurrent() {
@@ -502,6 +552,60 @@ class HeadsUpOverlay(
                 theme is ShadeTheme.Nothing -> Color(0xEB0A0B0E)
                 else -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.84f)
             }
+            val showChip = !UiExtras.headsUpNoChip
+            val chipColor by produceState(Color.Unspecified, notification.color, appIcon) {
+                value = if (notification.color != 0) {
+                    Color(notification.color).copy(alpha = 1f)
+                } else {
+                    val icon = appIcon
+                    if (icon == null) Color.Unspecified else withContext(Dispatchers.Default) {
+                        val palette = androidx.palette.graphics.Palette.from(icon.asAndroidBitmap()).generate()
+                        Color(palette.getVibrantColor(palette.getDominantColor(0xFF3D7BFF.toInt())))
+                    }
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .displayCutoutPadding()
+                    .statusBarsPadding()
+                    .offset { IntOffset(offsetX.value.roundToInt(), offsetY.value.roundToInt()) }
+                    .graphicsLayer {
+                        val maxDelta = max(abs(offsetX.value) / (dismissThresholdPx * 1.5f), abs(offsetY.value) / (hideThresholdPx * 2f))
+                        alpha = (1f - maxDelta).coerceIn(0f, 1f)
+                    },
+            ) {
+            if (showChip) {
+                val colorized = UiExtras.headsUpColorChip && chipColor != Color.Unspecified
+                val background = if (colorized) chipColor else if (isAmoled || UiExtras.pureBlack) Color.Black else MaterialTheme.colorScheme.surfaceContainerHigh
+                val content = if (colorized) {
+                    if (background.luminance() > 0.45f) Color.Black else Color.White
+                } else if (isAmoled || UiExtras.pureBlack) Color.White else MaterialTheme.colorScheme.onSurface
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = background,
+                    contentColor = content,
+                    border = if (colorized) null else BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+                    modifier = Modifier.padding(start = 20.dp, top = 4.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        appIcon?.let {
+                            Image(bitmap = it, contentDescription = null, modifier = Modifier.size(14.dp).clip(RoundedCornerShape(4.dp)))
+                        }
+                        androidx.compose.material3.Text(
+                            text = appName,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
             Card(
                 shape = cardShape,
                 colors = CardDefaults.cardColors(
@@ -512,14 +616,7 @@ class HeadsUpOverlay(
                 elevation = CardDefaults.cardElevation(defaultElevation = 10.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .displayCutoutPadding()
-                    .statusBarsPadding()
                     .padding(horizontal = 12.dp, vertical = 6.dp)
-                    .offset { IntOffset(offsetX.value.roundToInt(), offsetY.value.roundToInt()) }
-                    .graphicsLayer {
-                        val maxDelta = max(abs(offsetX.value) / (dismissThresholdPx * 1.5f), abs(offsetY.value) / (hideThresholdPx * 2f))
-                        alpha = (1f - maxDelta).coerceIn(0f, 1f)
-                    }
                     .pointerInput(Unit) {
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
@@ -763,7 +860,7 @@ class HeadsUpOverlay(
                                     is ShadeTheme.Nothing -> RoundedCornerShape(6.dp)
                                     else -> RoundedCornerShape(headerIconCorner)
                                 }
-                                if (headerIcon != null) {
+                                if (headerIcon != null && (!showChip || largeIcon != null)) {
                                     Image(
                                         bitmap = headerIcon,
                                         contentDescription = null,
@@ -772,7 +869,7 @@ class HeadsUpOverlay(
                                             .clip(headerIconShape),
                                     )
                                 }
-                                Text(
+                                if (!showChip) Text(
                                     text = if (theme is ShadeTheme.Nothing) appName.uppercase() else appName,
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         fontFamily = if (theme is ShadeTheme.Cyberpunk) FontFamily.Monospace else FontFamily.Default,
@@ -943,6 +1040,7 @@ class HeadsUpOverlay(
                         }
                     }
                 }
+            }
             }
         }
     }

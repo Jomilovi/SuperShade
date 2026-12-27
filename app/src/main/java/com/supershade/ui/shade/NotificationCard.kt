@@ -536,6 +536,8 @@ fun NotificationCard(
                                     color = notificationTextColor ?: if (shadeTheme is ShadeTheme.Cyberpunk) Color(0xFF00F0FF) else MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
+                                    // El nombre largo se recorta con "…" y deja sitio a la hora.
+                                    modifier = Modifier.weight(1f, fill = false),
                                 )
                                 if (shadeTheme is ShadeTheme.Nothing) {
                                     Box(
@@ -561,6 +563,8 @@ fun NotificationCard(
                                         fontSize = if (compact) 10.sp else 11.sp,
                                     ),
                                     color = (notificationTextColor ?: MaterialTheme.colorScheme.onSurfaceVariant).copy(alpha = 0.75f),
+                                    maxLines = 1,
+                                    softWrap = false,
                                 )
                                 if (notification.isOngoing) {
                                     Icon(

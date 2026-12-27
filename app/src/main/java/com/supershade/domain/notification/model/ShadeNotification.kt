@@ -30,6 +30,8 @@ data class ShadeNotification(
     val isOngoing: Boolean = false,
     val otpCode: String? = null,
     val isVipAlert: Boolean = false,
+    /** Color principal que declara la app para su notificación (0 = ninguno). */
+    val color: Int = 0,
 )
 
 data class NotificationAction(
@@ -107,6 +109,7 @@ fun StatusBarNotification.toShadeNotification(category: ShadeCategory): ShadeNot
         isProgressIndeterminate = isProgressIndeterminate,
         picture = picture,
         channelId = notification.channelId,
+        color = notification.color,
         isOngoing = (notification.flags and Notification.FLAG_ONGOING_EVENT != 0) || !isClearable,
         otpCode = com.supershade.domain.notification.OtpDetector.extractOtp(rawTitle, rawText, rawSubText),
         isVipAlert = com.supershade.domain.notification.OtpDetector.isVipAlert(rawTitle, rawText, rawSubText),

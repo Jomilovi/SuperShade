@@ -433,9 +433,15 @@ private val EXACT: Map<String, String> = mapOf(
     "Hide notification toolbar" to "Ocultar barra de notificaciones (buscar, historial, borrar todo)",
     "SIM card name" to "Nombre de la tarjeta SIM",
     "Leave empty to use the carrier name" to "Vacío: usa el nombre de la operadora",
+    "Heads-up notifications" to "Notificaciones emergentes",
+    "Use heads-up" to "Usar Heads-Up",
+    "Hide in full screen" to "Eliminar en pantalla completa",
+    "Colorize heads-up app tag" to "Colorizar el ícono de la notificación emergente",
+    "Disable heads-up app tag" to "Desactivar el ícono de la notificación emergente",
 )
 
 private val TEMPLATES: List<Pair<Regex, String>> = listOf(
+    Regex(Regex.escape("Time on screen: ") + "(.+?)" + Regex.escape(" s")) to "Tiempo en pantalla: {} s",
     Regex(Regex.escape("Current height: ") + "(.+?)" + Regex.escape("dp. Icons and labels scale with the buttons.")) to "Altura actual: {}dp. Iconos y textos se ajustan.",
     Regex(Regex.escape("Version ") + "(.+?)" + Regex.escape(" • Modern One UI 8 / Android 16")) to "Versión {} • One UI 8 / Android 16",
     Regex(Regex.escape("") + "(.+?)" + Regex.escape(" more taps to unlock developer options")) to "Faltan {} toques para las opciones de desarrollador",

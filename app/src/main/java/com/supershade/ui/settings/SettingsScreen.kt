@@ -277,6 +277,7 @@ fun SettingsScreen(
         ) {
 
         com.supershade.extras.ExtrasSettingsCard()
+        com.supershade.extras.HeadsUpSettingsCard()
 
         // =======================================================================
         // 1. HERO HEADER CARD

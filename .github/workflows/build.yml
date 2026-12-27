@@ -57,11 +57,13 @@ jobs:
           TARGET: ${{ github.event.pull_request.head.sha || github.sha }}
           BRANCH: ${{ github.head_ref || github.ref_name }}
         run: |
-          apk="SuperShade_$(TZ=America/Guayaquil date +%d-%m-%Y)_.apk"
+          version=$(sed -n 's/^def appVersionName .*?: "\(.*\)"$/\1/p' app/build.gradle)
+          test -n "$version"
+          apk="SuperShade_${version}.apk"
           cp app/build/outputs/apk/debug/*.apk "$apk"
           gh release create "apk-${GITHUB_RUN_NUMBER}" "$apk" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$TARGET" \
-            --title "SuperShade APK #${GITHUB_RUN_NUMBER}" \
+            --title "SuperShade ${version} (compilación ${GITHUB_RUN_NUMBER})" \
             --notes "Compilación de prueba (debug) de la rama ${BRANCH}." \
             --latest
