@@ -276,6 +276,12 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
 
+        com.supershade.extras.MiControlSettingsCard(
+            accent = shadeColors.activeControl
+                ?: shadeColors.accentPalette
+                ?: if (selectedAccentColor.hex == 0L) MaterialTheme.colorScheme.primary
+                else androidx.compose.ui.graphics.Color(selectedAccentColor.hex),
+        )
         com.supershade.extras.ExtrasSettingsCard()
         com.supershade.extras.HeadsUpSettingsCard()
 

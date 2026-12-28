@@ -94,6 +94,15 @@ private val EXACT: Map<String, String> = mapOf(
     "Connected" to "Conectado",
     "Not Connected" to "Sin conexión",
     "Disconnected" to "Desconectado",
+    "Control Center style" to "Estilo Control Center",
+    "Use Control Center style" to "Usar estilo Control Center",
+    "Header title" to "Título del encabezado",
+    "Control Center" to "Centro de control",
+    "Quick settings icon shape" to "Forma de los íconos de configuración rápida",
+    "Emblem" to "Emblema",
+    "Square" to "Cuadrado",
+    "Controls grid (rows × columns)" to "Cuadrícula de controles (filas × columnas)",
+    "Large tiles grid (rows × columns)" to "Cuadrícula de espacios grandes (filas × columnas)",
     "Off" to "Apagado",
     "On" to "Encendido",
     "Sound" to "Sonido",
@@ -441,6 +450,7 @@ private val EXACT: Map<String, String> = mapOf(
 )
 
 private val TEMPLATES: List<Pair<Regex, String>> = listOf(
+    Regex(Regex.escape("Control size: ") + "(.+?)" + Regex.escape(" %")) to "Tamaño del control: {} %",
     Regex(Regex.escape("Time on screen: ") + "(.+?)" + Regex.escape(" s")) to "Tiempo en pantalla: {} s",
     Regex(Regex.escape("Current height: ") + "(.+?)" + Regex.escape("dp. Icons and labels scale with the buttons.")) to "Altura actual: {}dp. Iconos y textos se ajustan.",
     Regex(Regex.escape("Version ") + "(.+?)" + Regex.escape(" • Modern One UI 8 / Android 16")) to "Versión {} • One UI 8 / Android 16",

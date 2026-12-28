@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Escudo/emblema tintable: el color se aplica desde Compose con el acento elegido. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M24,2 C28,4.6 34,6.4 41,6.6 C43.2,6.7 44.6,8.2 44.6,10.4 L44.6,24 C44.6,35 36.4,42.2 26,45.7 C24.7,46.1 23.3,46.1 22,45.7 C11.6,42.2 3.4,35 3.4,24 L3.4,10.4 C3.4,8.2 4.8,6.7 7,6.6 C14,6.4 20,4.6 24,2 Z" />
+</vector>

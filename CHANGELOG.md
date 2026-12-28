@@ -23,6 +23,14 @@ Releases follow [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.9.39] — 2026-12-27
+
+- Estilo "Control Center": encabezado, tarjetas grandes, iconos con forma de emblema y barra de brillo, con 4 ajustes nuevos.
+- APK reducido con R8.
+- El buscador de actualizaciones consulta las versiones de este fork.
+
+---
+
 ## [1.9.36] — 2026-10-06
 
 ### Added & Enhanced (One UI 9, Pixel Expressive, Nothing OS 3.0 & Cyberpunk HUD Theme Polish)

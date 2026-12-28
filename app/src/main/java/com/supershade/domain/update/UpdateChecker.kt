@@ -15,7 +15,7 @@ class UpdateChecker {
 
     private companion object {
         const val RELEASES_API =
-            "https://api.github.com/repos/thejaustin/SuperShade/releases/latest"
+            "https://api.github.com/repos/Jomilovi/SuperShade/releases/latest"
     }
 
     suspend fun check(currentVersion: String): UpdateInfo? = withContext(Dispatchers.IO) {
@@ -36,13 +36,16 @@ class UpdateChecker {
             val releaseNotes = root["body"]?.jsonPrimitive?.content ?: ""
             val htmlUrl = root["html_url"]?.jsonPrimitive?.content ?: ""
 
-            val apkUrl = root["assets"]?.jsonArray
+            val apk = root["assets"]?.jsonArray
                 ?.map { it.jsonObject }
                 ?.firstOrNull { it["name"]?.jsonPrimitive?.content?.endsWith(".apk") == true }
-                ?.get("browser_download_url")?.jsonPrimitive?.content
+            val apkUrl = apk?.get("browser_download_url")?.jsonPrimitive?.content
+            // En este fork las etiquetas son "apk-N": la versión va en el nombre del APK.
+            val apkVersion = apk?.get("name")?.jsonPrimitive?.content
+                ?.let { Regex("""\d+\.\d+\.\d+""").find(it)?.value }
 
             UpdateInfo(
-                latestVersion = tagName,
+                latestVersion = apkVersion ?: tagName,
                 currentVersion = currentVersion,
                 releaseNotes = releaseNotes,
                 apkDownloadUrl = apkUrl,

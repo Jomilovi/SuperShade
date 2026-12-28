@@ -5,6 +5,9 @@ import android.os.Build
 import androidx.compose.ui.platform.LocalContext
 import com.supershade.haptics.LocalSuperHaptics
 import com.supershade.haptics.SuperHaptics
+import com.supershade.ui.shade.mi.MiControlPanel
+import com.supershade.ui.shade.mi.MiHandle
+import com.supershade.ui.shade.mi.MiHeader
 import com.supershade.ui.shade.pixel.PixelHeader
 import com.supershade.ui.shade.pixel.PixelQuickSettingsGrid
 import com.supershade.ui.shade.pixel.PixelBrightnessSlider
@@ -620,7 +623,32 @@ fun ShadeRoot(
                                 }
                             }
 
-                            if (state.theme == ShadeTheme.Pixel) {
+                            val miHeaderVisible = com.supershade.extras.UiExtras.miStyle &&
+                                !isEditingTiles && (isTogether || pagerState.currentPage == 1)
+                            if (miHeaderVisible) {
+                                MiHeader(
+                                    batteryPct = state.statusBar.batteryPct,
+                                    onOpenThemes = {
+                                        try {
+                                            context.startActivity(
+                                                Intent(context, com.supershade.MainActivity::class.java)
+                                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            )
+                                            onDismiss()
+                                        } catch (_: Exception) {}
+                                    },
+                                    onOpenSettings = {
+                                        try {
+                                            context.startActivity(
+                                                Intent(android.provider.Settings.ACTION_SETTINGS)
+                                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            )
+                                            onDismiss()
+                                        } catch (_: Exception) {}
+                                    },
+                                    onOpenEdit = onOpenEditAction,
+                                )
+                            } else if (state.theme == ShadeTheme.Pixel) {
                                 PixelHeader(
                                     statusBar = state.statusBar,
                                     isEditing = isEditingTiles,
@@ -675,7 +703,31 @@ fun ShadeRoot(
                                     .verticalScroll(togetherScroll, enabled = !isEditingTiles),
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
-                                if (state.theme == ShadeTheme.Pixel) {
+                                if (com.supershade.extras.UiExtras.miStyle && !isEditingTiles) {
+                                    MiControlPanel(
+                                        tiles = state.tiles,
+                                        brightness = state.brightness,
+                                        onBrightnessChange = { viewModel.setBrightness(it) },
+                                        onTileClick = handleTileClick,
+                                        onTileLongClick = { viewModel.openTileDetail(it) },
+                                    )
+                                    VolumeSlider(
+                                        compact = false,
+                                        onOpenVolumeMixer = { viewModel.openSoundModeDetail() },
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+                                    )
+                                    state.media?.let { media ->
+                                        MediaCard(
+                                            media = media,
+                                            onPlayPause = { viewModel.mediaPlayPause() },
+                                            onSkipNext = { viewModel.mediaSkipNext() },
+                                            onSkipPrevious = { viewModel.mediaSkipPrevious() },
+                                            onSeek = { viewModel.mediaSeek(it) },
+                                            mediaCollapsed = mediaCollapsed,
+                                            onToggleCollapse = { mediaCollapsed = !mediaCollapsed },
+                                        )
+                                    }
+                                } else if (state.theme == ShadeTheme.Pixel) {
                                     // ── Pixel Material Expressive Layout in Together Mode ──
                                     Box(
                                         modifier = Modifier
@@ -1002,7 +1054,32 @@ fun ShadeRoot(
                                         .verticalScroll(rememberScrollState()),
                                     verticalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
-                                    if (state.theme == ShadeTheme.Pixel) {
+                                    if (com.supershade.extras.UiExtras.miStyle && !isEditingTiles) {
+                                        MiControlPanel(
+                                            tiles = state.tiles,
+                                            brightness = state.brightness,
+                                            onBrightnessChange = { viewModel.setBrightness(it) },
+                                            onTileClick = handleTileClick,
+                                            onTileLongClick = { viewModel.openTileDetail(it) },
+                                        )
+                                        VolumeSlider(
+                                            compact = false,
+                                            onOpenVolumeMixer = { viewModel.openSoundModeDetail() },
+                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+                                        )
+                                        state.media?.let { media ->
+                                            MediaCard(
+                                                media = media,
+                                                onPlayPause = { viewModel.mediaPlayPause() },
+                                                onSkipNext = { viewModel.mediaSkipNext() },
+                                                onSkipPrevious = { viewModel.mediaSkipPrevious() },
+                                                onSeek = { viewModel.mediaSeek(it) },
+                                                mediaCollapsed = mediaCollapsed,
+                                                onToggleCollapse = { mediaCollapsed = !mediaCollapsed },
+                                            )
+                                        }
+                                        MiHandle(onDismiss)
+                                    } else if (state.theme == ShadeTheme.Pixel) {
                                         PixelQuickSettingsGrid(
                                             tiles = state.tiles,
                                             tileShape = state.tileShape,
