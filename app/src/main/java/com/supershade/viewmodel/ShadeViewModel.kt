@@ -358,7 +358,14 @@ class ShadeViewModel(
     }
 
     fun toggleTile(tile: TileDefinition) {
-        viewModelScope.launch { tileToggler.toggle(tile) }
+        viewModelScope.launch {
+            if (canonicalTileId(tile.id) == "hotspot") {
+                // Si hay que usar los ajustes del sistema, se cierra el panel para que se vean.
+                if (!tileToggler.toggleHotspot(tile)) close()
+            } else {
+                tileToggler.toggle(tile)
+            }
+        }
     }
 
     fun moveTile(fromIndex: Int, toIndex: Int) {

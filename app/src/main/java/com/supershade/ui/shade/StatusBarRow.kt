@@ -378,6 +378,7 @@ fun StatusBarRow(
     onOpenSettings: () -> Unit = {},
     onOpenDeviceSettings: () -> Unit = {},
     onOpenEdit: () -> Unit = {},
+    showEdit: Boolean = true,
     onLockScreen: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -620,7 +621,7 @@ fun StatusBarRow(
                     }
                 }
 
-                Surface(
+                if (showEdit) Surface(
                     onClick = {
                         haptics.sheetDetent()
                         onOpenEdit()

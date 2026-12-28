@@ -23,6 +23,16 @@ Releases follow [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.9.40] — 2026-12-28
+
+- Emblema calcado de la imagen de referencia.
+- Lápiz solo en el panel de botones; en ese encabezado no hay otros iconos.
+- Tarjeta Bluetooth con dispositivo, estado y batería.
+- Zona Wi-Fi mediante el servicio de anclaje (Shizuku) o ajustes del sistema.
+- Cuadrícula grande 3×1, 3×2 y 3×3. Se quita la barra inferior duplicada.
+
+---
+
 ## [1.9.39] — 2026-12-27
 
 - Estilo "Control Center": encabezado, tarjetas grandes, iconos con forma de emblema y barra de brillo, con 4 ajustes nuevos.

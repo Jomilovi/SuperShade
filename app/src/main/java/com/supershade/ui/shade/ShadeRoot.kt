@@ -6,7 +6,6 @@ import androidx.compose.ui.platform.LocalContext
 import com.supershade.haptics.LocalSuperHaptics
 import com.supershade.haptics.SuperHaptics
 import com.supershade.ui.shade.mi.MiControlPanel
-import com.supershade.ui.shade.mi.MiHandle
 import com.supershade.ui.shade.mi.MiHeader
 import com.supershade.ui.shade.pixel.PixelHeader
 import com.supershade.ui.shade.pixel.PixelQuickSettingsGrid
@@ -624,32 +623,16 @@ fun ShadeRoot(
                             }
 
                             val miHeaderVisible = com.supershade.extras.UiExtras.miStyle &&
-                                !isEditingTiles && (isTogether || pagerState.currentPage == 1)
+                                (isTogether || pagerState.currentPage == 1)
                             if (miHeaderVisible) {
                                 MiHeader(
                                     batteryPct = state.statusBar.batteryPct,
-                                    onOpenThemes = {
-                                        try {
-                                            context.startActivity(
-                                                Intent(context, com.supershade.MainActivity::class.java)
-                                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                            )
-                                            onDismiss()
-                                        } catch (_: Exception) {}
-                                    },
-                                    onOpenSettings = {
-                                        try {
-                                            context.startActivity(
-                                                Intent(android.provider.Settings.ACTION_SETTINGS)
-                                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                            )
-                                            onDismiss()
-                                        } catch (_: Exception) {}
-                                    },
+                                    isEditing = isEditingTiles,
                                     onOpenEdit = onOpenEditAction,
                                 )
                             } else if (state.theme == ShadeTheme.Pixel) {
                                 PixelHeader(
+                                    showEdit = isEditingTiles || isTogether || pagerState.currentPage == 1,
                                     statusBar = state.statusBar,
                                     isEditing = isEditingTiles,
                                     onOpenPowerMenu = { showPowerMenu = true },
@@ -668,6 +651,7 @@ fun ShadeRoot(
                                 )
                             } else {
                                 StatusBarRow(
+                                    showEdit = isEditingTiles || isTogether || pagerState.currentPage == 1,
                                     statusBar = state.statusBar,
                                     isEditing = isEditingTiles,
                                     onOpenPowerMenu = { showPowerMenu = true },
@@ -1078,7 +1062,6 @@ fun ShadeRoot(
                                                 onToggleCollapse = { mediaCollapsed = !mediaCollapsed },
                                             )
                                         }
-                                        MiHandle(onDismiss)
                                     } else if (state.theme == ShadeTheme.Pixel) {
                                         PixelQuickSettingsGrid(
                                             tiles = state.tiles,

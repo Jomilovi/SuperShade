@@ -84,6 +84,7 @@ fun PixelHeader(
     onOpenSettings: () -> Unit = {},
     onOpenDeviceSettings: () -> Unit = {},
     onOpenEdit: () -> Unit = {},
+    showEdit: Boolean = true,
     onLockScreen: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -258,7 +259,7 @@ fun PixelHeader(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             // Edit Tiles Button (Expressive squircle)
-            ExpressiveHeaderButton(
+            if (showEdit) ExpressiveHeaderButton(
                 icon = if (isEditing) Icons.Default.Check else Icons.Default.Edit,
                 contentDescription = if (isEditing) "Done" else "Edit tiles",
                 isActive = isEditing,

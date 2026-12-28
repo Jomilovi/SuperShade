@@ -10,7 +10,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,16 +21,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -95,10 +92,14 @@ fun MiShapeBox(
     color: Color,
     size: Dp,
     modifier: Modifier = Modifier,
+    gap: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
         if (shape == MiIconShape.EMBLEM) {
+            if (gap) {
+                Image(painterResource(R.drawable.ic_mi_emblem_gap), null, Modifier.fillMaxSize())
+            }
             Image(
                 painter = painterResource(R.drawable.ic_mi_emblem),
                 contentDescription = null,
@@ -120,8 +121,7 @@ fun MiShapeBox(
 @Composable
 fun MiHeader(
     batteryPct: Int,
-    onOpenThemes: () -> Unit,
-    onOpenSettings: () -> Unit,
+    isEditing: Boolean,
     onOpenEdit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -152,9 +152,9 @@ fun MiHeader(
                 color = SubtitleGray,
             )
         }
-        IconButton(onClick = onOpenThemes) { Icon(Icons.Default.Palette, "Themes", tint = tint) }
-        IconButton(onClick = onOpenSettings) { Icon(Icons.Default.Settings, "Settings", tint = tint) }
-        IconButton(onClick = onOpenEdit) { Icon(Icons.Default.Edit, "Edit", tint = tint) }
+        IconButton(onClick = onOpenEdit) {
+            Icon(if (isEditing) Icons.Default.Check else Icons.Default.Edit, "Edit", tint = tint)
+        }
     }
 }
 
@@ -232,20 +232,22 @@ private fun BigCard(
     val title = tile.label.ifBlank { humanizeTileLabel(tile.id) }
     Box(
         modifier
-            .height(72.dp)
+            .height(if (UiExtras.miBigColumns >= 3) 84.dp else 72.dp)
             .clip(RoundedCornerShape(18.dp))
             .background(background)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick, role = Role.Switch),
     ) {
-        Row(
-            Modifier.fillMaxSize().padding(start = 12.dp, end = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            TileGlyph(tile, content, 24.dp)
-            Column(Modifier.weight(1f)) {
+        val compact = UiExtras.miBigColumns >= 3
+        val isBluetooth = canonicalTileId(tile.id) == "bt"
+        val status = tile.subtitle ?: when {
+            !active -> "Off"
+            isBluetooth -> null
+            else -> "On"
+        }
+        val texts: @Composable (Modifier) -> Unit = { textModifier ->
+            Column(textModifier, horizontalAlignment = if (compact) Alignment.CenterHorizontally else Alignment.Start) {
                 // El título se reduce de 15 sp a 12 sp antes de recortarse; nunca se desliza.
-                var size by remember(title, UiExtras.spanish) { mutableFloatStateOf(15f) }
+                var size by remember(title, UiExtras.spanish, compact) { mutableFloatStateOf(if (compact) 12f else 15f) }
                 Text(
                     text = title,
                     fontSize = size.sp,
@@ -255,16 +257,37 @@ private fun BigCard(
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis,
-                    onTextLayout = { if (it.hasVisualOverflow && size > 12f) size -= 0.5f },
+                    onTextLayout = { if (it.hasVisualOverflow && size > 11f) size -= 0.5f },
                 )
-                Text(
-                    text = tile.subtitle ?: if (active) "On" else "Off",
-                    fontSize = 12.sp,
-                    lineHeight = 15.sp,
-                    color = if (active) content.copy(alpha = 0.8f) else SubtitleGray,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (status != null) {
+                    Text(
+                        text = status,
+                        fontSize = if (compact) 10.sp else 11.5.sp,
+                        lineHeight = 14.sp,
+                        color = if (active) content.copy(alpha = 0.8f) else SubtitleGray,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        if (compact) {
+            Column(
+                Modifier.fillMaxSize().padding(horizontal = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                TileGlyph(tile, content, 22.dp)
+                texts(Modifier.fillMaxWidth())
+            }
+        } else {
+            Row(
+                Modifier.fillMaxSize().padding(start = 12.dp, end = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                TileGlyph(tile, content, 24.dp)
+                texts(Modifier.weight(1f))
             }
         }
         if (hasSubmenu) {
@@ -296,7 +319,8 @@ private fun QuickIcon(tile: TileDefinition, onClick: () -> Unit, onLongClick: ()
     MiShapeBox(
         shape = UiExtras.miShape,
         color = if (active) MaterialTheme.colorScheme.primary else inactiveColor(),
-        size = (54 * scale).dp,
+        size = (56 * scale).dp,
+        gap = active,
         modifier = Modifier
             .combinedClickable(onClick = onClick, onLongClick = onLongClick, role = Role.Switch)
             .semantics {
@@ -352,7 +376,8 @@ private fun MiBrightnessBar(brightness: Int, onChange: (Int) -> Unit) {
         MiShapeBox(
             shape = UiExtras.miShape,
             color = if (isAuto) MaterialTheme.colorScheme.primary else inactiveColor(),
-            size = 46.dp,
+            size = 48.dp,
+            gap = isAuto,
             modifier = Modifier.clickable {
                 if (Settings.System.canWrite(context)) {
                     val mode = if (isAuto) Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
@@ -410,31 +435,5 @@ private fun MiBrightnessBar(brightness: Int, onChange: (Int) -> Unit) {
                 modifier = Modifier.align(Alignment.CenterStart).padding(start = 14.dp).size(20.dp),
             )
         }
-    }
-}
-
-/** Barra inferior: tocar o deslizar hacia arriba cierra el panel. */
-@Composable
-fun MiHandle(onClose: () -> Unit) {
-    val close by rememberUpdatedState(onClose)
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .height(34.dp)
-            .clickable { close() }
-            .pointerInput(Unit) {
-                var total = 0f
-                detectVerticalDragGestures(
-                    onDragStart = { total = 0f },
-                    onDragEnd = { if (total < -24.dp.toPx()) close() },
-                ) { event, amount ->
-                    event.consume()
-                    total += amount
-                }
-            }
-            .semantics { contentDescription = "Close panel" },
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(Modifier.width(110.dp).height(5.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurface))
     }
 }

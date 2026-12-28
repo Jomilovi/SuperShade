@@ -146,7 +146,7 @@ fun MiControlSettingsCard(accent: Color) {
 
             GridPicker(
                 title = "Large tiles grid (rows × columns)",
-                options = listOf(1 to 2, 2 to 1, 2 to 2, 3 to 2),
+                options = listOf(1 to 2, 2 to 1, 2 to 2, 3 to 1, 3 to 2, 3 to 3),
                 rows = UiExtras.miBigRows,
                 columns = UiExtras.miBigColumns,
                 accent = accent,

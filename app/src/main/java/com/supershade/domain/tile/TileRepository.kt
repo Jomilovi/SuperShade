@@ -93,6 +93,8 @@ class TileRepository(
                 addAction(android.bluetooth.BluetoothDevice.ACTION_ACL_CONNECTED)
                 addAction(android.bluetooth.BluetoothDevice.ACTION_ACL_DISCONNECTED)
                 addAction(android.bluetooth.BluetoothDevice.ACTION_BOND_STATE_CHANGED)
+                addAction("android.bluetooth.device.action.BATTERY_LEVEL_CHANGED")
+                addAction("android.net.wifi.WIFI_AP_STATE_CHANGED")
                 addAction(android.bluetooth.BluetoothAdapter.ACTION_CONNECTION_STATE_CHANGED)
                 addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
                 addAction(android.content.Intent.ACTION_AIRPLANE_MODE_CHANGED)
@@ -334,7 +336,7 @@ class TileRepository(
                 key.contains("bt") || key.contains("bluetooth") -> {
                     val bm = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
                     if (bm?.adapter?.isEnabled == true) {
-                        if (queryBluetoothConnectedDeviceName() != null) "Encendido · Conectado" else "Encendido"
+                        bluetoothStatus()
                     } else "Apagado"
                 }
                 key.contains("mute") || key.contains("volume") || key.contains("sound") -> {
@@ -427,7 +429,7 @@ class TileRepository(
                     .ifBlank { staticLabel }
             }
             key.contains("bt") || key.contains("bluetooth") -> {
-                if (queryTileActiveState(id)) queryBluetoothConnectedDeviceName() ?: fallback else fallback
+                if (queryTileActiveState(id)) queryBluetoothConnectedDeviceName() ?: "Bluetooth" else "Bluetooth"
             }
             else -> fallback
         }
@@ -522,7 +524,25 @@ class TileRepository(
         } catch (_: Exception) {}
     }
 
+    /** "Conectado · 80 %" con un dispositivo enlazado; nada si solo está encendido. */
+    private fun bluetoothStatus(): String? {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
+            context.checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) return "Sin permiso"
+        val device = connectedBluetoothDevice() ?: return null
+        val battery = try {
+            device.javaClass.getMethod("getBatteryLevel").invoke(device) as? Int
+        } catch (_: Exception) { null }
+        return if (battery != null && battery in 0..100) "Conectado · $battery %" else "Conectado"
+    }
+
     private fun queryBluetoothConnectedDeviceName(): String? = try {
+        @Suppress("MissingPermission")
+        connectedBluetoothDevice()?.name
+    } catch (_: Exception) { null }
+
+    private fun connectedBluetoothDevice(): android.bluetooth.BluetoothDevice? = try {
         val manager = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
         val adapter = manager?.adapter?.takeIf { it.isEnabled } ?: return null
         @Suppress("MissingPermission")
@@ -530,7 +550,7 @@ class TileRepository(
             val connected = try {
                 device.javaClass.getMethod("isConnected").invoke(device) as? Boolean == true
             } catch (_: Exception) { false }
-            device.name?.takeIf { connected && it.isNotBlank() }
+            device.takeIf { connected && !it.name.isNullOrBlank() }
         }
     } catch (_: Exception) { null }
 

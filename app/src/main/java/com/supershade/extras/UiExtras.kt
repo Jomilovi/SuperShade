@@ -63,7 +63,7 @@ object UiExtras {
         miShape = MiIconShape.entries.firstOrNull { it.id == p.getString("mi_shape", null) } ?: MiIconShape.EMBLEM
         miColumns = p.getInt("mi_columns", 4).coerceIn(3, 5)
         miRows = p.getInt("mi_rows", 2).coerceIn(1, 4)
-        miBigColumns = p.getInt("mi_big_columns", 2).coerceIn(1, 2)
+        miBigColumns = p.getInt("mi_big_columns", 2).coerceIn(1, 3)
         miBigRows = p.getInt("mi_big_rows", 2).coerceIn(1, 3)
         miIconScale = p.getFloat("mi_icon_scale", 1f).coerceIn(0.8f, 1.3f)
         spanish = p.getBoolean("spanish", true)

@@ -437,6 +437,23 @@ class TileToggler(
         }
     }
 
+    /** Devuelve false si no se pudo cambiar y se abrieron los ajustes del sistema. */
+    suspend fun toggleHotspot(tile: TileDefinition): Boolean {
+        if (governor.setHotspot(!tile.isActive)) {
+            kotlinx.coroutines.delay(1_200)
+            tileRepo?.reload()
+            return true
+        }
+        try {
+            context.startActivity(
+                Intent("android.settings.TETHER_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (_: Exception) {
+            openSettings(tile)
+        }
+        return false
+    }
+
     private fun openSettings(tile: TileDefinition) {
         val action = tile.settingsAction ?: when (tile.id.lowercase()) {
             "location" -> Settings.ACTION_LOCATION_SOURCE_SETTINGS
