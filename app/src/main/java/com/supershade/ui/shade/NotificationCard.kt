@@ -116,6 +116,9 @@ import com.supershade.ui.theme.LocalShadeAmoledMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+/** Líneas máximas del cuerpo en una notificación expandida. */
+private const val EXPANDED_BODY_LINES = 24
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NotificationCard(
@@ -189,6 +192,9 @@ fun NotificationCard(
         notification.title.isNotBlank() -> notification.text
         else -> ""
     }
+    // Al expandir se muestra el cuerpo completo, también en avisos sin título.
+    val expandedBody = notification.expandedText.ifBlank { notification.text }
+    val bodyText = if (expanded) expandedBody else displayText
 
     val swipeState = rememberFluidSwipeState(key = notification.key)
 
@@ -682,7 +688,8 @@ fun NotificationCard(
                                 }
                             }
 
-                            val canExpand = notification.actions.isNotEmpty() || notification.picture != null || displayText.length > 50
+                            val canExpand = notification.actions.isNotEmpty() || notification.picture != null ||
+                                displayText.length > 50 || expandedBody != displayText || expandedBody.contains('\n')
                             val chevronRotation by animateFloatAsState(
                                 targetValue = if (expanded) 180f else 0f,
                                 animationSpec = spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow),
@@ -741,13 +748,13 @@ fun NotificationCard(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            if (displayText.isNotBlank()) {
+                            if (bodyText.isNotBlank()) {
                                 Spacer(Modifier.height(2.dp))
                                 androidx.compose.material3.Text(
-                                    text = displayText,
+                                    text = bodyText,
                                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 14.sp),
                                     color = notificationTextColor ?: MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = if (expanded) Int.MAX_VALUE else 3,
+                                    maxLines = if (expanded) EXPANDED_BODY_LINES else 3,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
@@ -791,13 +798,14 @@ fun NotificationCard(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.padding(top = 1.dp),
                                 )
-                                if (expanded && displayText.isNotBlank()) {
+                                if (expanded && bodyText.isNotBlank()) {
                                     Spacer(Modifier.height(2.dp))
                                     androidx.compose.material3.Text(
-                                        text = displayText,
+                                        text = bodyText,
                                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
                                         color = notificationTextColor ?: MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = Int.MAX_VALUE,
+                                        maxLines = EXPANDED_BODY_LINES,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                             }
@@ -823,7 +831,9 @@ fun NotificationCard(
                 if (notification.otpCode != null) {
                     val otp = notification.otpCode
                     var isCopied by remember(otp) { mutableStateOf(false) }
-                    Surface(
+                    com.supershade.extras.NotificationActionButton(
+                        label = com.supershade.i18n.tr(if (isCopied) "Copied $otp" else "Copy code: $otp"),
+                        icon = if (isCopied) Icons.Default.Check else Icons.Default.ContentCopy,
                         onClick = {
                             haptics.tileToggleOn()
                             try {
@@ -839,10 +849,15 @@ fun NotificationCard(
                             is ShadeTheme.Pixel -> RoundedCornerShape(50)
                             else -> RoundedCornerShape(12.dp)
                         },
-                        color = when (shadeTheme) {
+                        background = when (shadeTheme) {
                             is ShadeTheme.Cyberpunk -> if (isCopied) Color(0xFF00F0FF).copy(alpha = 0.25f) else Color(0xFF00F0FF).copy(alpha = 0.12f)
                             is ShadeTheme.Nothing -> if (isCopied) Color(0xFFD71920) else Color(0xFF1E2126)
                             else -> if (isCopied) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f)
+                        },
+                        textColor = when (shadeTheme) {
+                            is ShadeTheme.Cyberpunk -> Color(0xFF00F0FF)
+                            is ShadeTheme.Nothing -> Color.White
+                            else -> if (isCopied) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer
                         },
                         border = BorderStroke(
                             1.dp,
@@ -852,38 +867,9 @@ fun NotificationCard(
                                 else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.40f)
                             }
                         ),
-                        modifier = Modifier.padding(top = 6.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Icon(
-                                imageVector = if (isCopied) Icons.Default.Check else Icons.Default.ContentCopy,
-                                contentDescription = "Copy code",
-                                tint = when (shadeTheme) {
-                                    is ShadeTheme.Cyberpunk -> Color(0xFF00F0FF)
-                                    is ShadeTheme.Nothing -> Color.White
-                                    else -> if (isCopied) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer
-                                },
-                                modifier = Modifier.size(15.dp),
-                            )
-                            Text(
-                                text = if (isCopied) "Copied $otp" else "Copy code: $otp",
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = if (shadeTheme is ShadeTheme.Cyberpunk || shadeTheme is ShadeTheme.Nothing) FontFamily.Monospace else FontFamily.Default,
-                                    fontSize = 12.sp,
-                                ),
-                                color = when (shadeTheme) {
-                                    is ShadeTheme.Cyberpunk -> Color(0xFF00F0FF)
-                                    is ShadeTheme.Nothing -> Color.White
-                                    else -> if (isCopied) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer
-                                },
-                            )
-                        }
-                    }
+                        fontFamily = if (shadeTheme is ShadeTheme.Cyberpunk || shadeTheme is ShadeTheme.Nothing) FontFamily.Monospace else FontFamily.Default,
+                        modifier = Modifier.padding(top = 6.dp).height(32.dp),
+                    )
                 }
 
                 // Settings & Snooze dropdown — shown on long-press (OS-style)
@@ -1065,14 +1051,6 @@ fun NotificationCard(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         notification.actions.take(3).forEach { action ->
-                            val actionInteraction = remember { MutableInteractionSource() }
-                            val isActionPressed by actionInteraction.collectIsPressedAsState()
-                            val actionScale by animateFloatAsState(
-                                targetValue = if (isActionPressed) 0.94f else 1.0f,
-                                animationSpec = spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow),
-                                label = "actionScale",
-                            )
-
                             val actionShape = when (shadeTheme) {
                                 is ShadeTheme.Cyberpunk -> ChamferedCornerShape(6.dp)
                                 is ShadeTheme.Nothing -> RoundedCornerShape(8.dp)
@@ -1100,7 +1078,8 @@ fun NotificationCard(
                                 else -> action.label
                             }
 
-                            Surface(
+                            com.supershade.extras.NotificationActionButton(
+                                label = actionText,
                                 onClick = {
                                     haptics.lightTap()
                                     if (action.replyInput != null) {
@@ -1109,44 +1088,20 @@ fun NotificationCard(
                                         com.supershade.util.PendingIntents.send(action.pendingIntent, what = "action")
                                     }
                                 },
-                                interactionSource = actionInteraction,
                                 shape = actionShape,
-                                color = actionBg,
+                                background = actionBg,
+                                textColor = when (shadeTheme) {
+                                    is ShadeTheme.Cyberpunk -> Color(0xFF00F0FF)
+                                    is ShadeTheme.Pixel -> MaterialTheme.colorScheme.onSecondaryContainer
+                                    is ShadeTheme.Nothing -> Color.White
+                                    else -> MaterialTheme.colorScheme.onSurface
+                                },
                                 border = actionBorder,
+                                fontFamily = if (shadeTheme is ShadeTheme.Cyberpunk) FontFamily.Monospace else FontFamily.Default,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(if (compact) 30.dp else 38.dp)
-                                    .graphicsLayer {
-                                        scaleX = actionScale
-                                        scaleY = actionScale
-                                    },
-                            ) {
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(horizontal = 8.dp),
-                                ) {
-                                    val actionFontSize = if (action.label.length > 12) 10.sp else 11.sp
-                                    Text(
-                                        text = actionText,
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontFamily = if (shadeTheme is ShadeTheme.Cyberpunk) FontFamily.Monospace else FontFamily.Default,
-                                            fontSize = actionFontSize,
-                                        ),
-                                        color = when (shadeTheme) {
-                                            is ShadeTheme.Cyberpunk -> Color(0xFF00F0FF)
-                                            is ShadeTheme.Pixel -> MaterialTheme.colorScheme.onSecondaryContainer
-                                            is ShadeTheme.Nothing -> Color.White
-                                            else -> MaterialTheme.colorScheme.onSurface
-                                        },
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        softWrap = false,
-                                    )
-                                }
-                            }
+                                    .height(if (compact) 30.dp else 38.dp),
+                            )
                         }
                     }
                     AnimatedVisibility(visible = replyingAction != null) {

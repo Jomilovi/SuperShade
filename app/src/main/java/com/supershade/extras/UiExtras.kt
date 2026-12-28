@@ -5,14 +5,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
-/** Forma de los iconos rápidos del estilo Control Center. */
-enum class MiIconShape(val id: String, val label: String) {
-    EMBLEM("emblem", "Emblem"),
-    CIRCLE("circle", "Circle"),
-    ROUNDED("rounded", "Rounded"),
-    SQUARE("square", "Square"),
-}
-
 /** Personalización añadida en este fork. Se guarda aparte para no alterar los ajustes originales. */
 object UiExtras {
     private const val PREFS = "ui_extras"
@@ -56,6 +48,50 @@ object UiExtras {
     var miIconScale by mutableStateOf(1f)
         private set
 
+    /** Botones de acción. Color null y grosor -1 significan "como el tema". */
+    var actionBackground by mutableStateOf<Int?>(null)
+        private set
+    var actionTextColor by mutableStateOf<Int?>(null)
+        private set
+    var actionBorderColor by mutableStateOf<Int?>(null)
+        private set
+    var actionBorderWidth by mutableStateOf(-1)
+        private set
+    var actionRelief by mutableStateOf(false)
+        private set
+
+    fun updateActionBackground(context: Context, value: Int?) {
+        actionBackground = value
+        edit(context) { putColor("action_bg", value) }
+    }
+
+    fun updateActionTextColor(context: Context, value: Int?) {
+        actionTextColor = value
+        edit(context) { putColor("action_text", value) }
+    }
+
+    fun updateActionBorderColor(context: Context, value: Int?) {
+        actionBorderColor = value
+        edit(context) { putColor("action_border", value) }
+    }
+
+    fun updateActionBorderWidth(context: Context, value: Int) {
+        actionBorderWidth = value.coerceIn(-1, 3)
+        edit(context) { putInt("action_border_width", actionBorderWidth) }
+    }
+
+    fun updateActionRelief(context: Context, value: Boolean) {
+        actionRelief = value
+        edit(context) { putBoolean("action_relief", value) }
+    }
+
+    private fun android.content.SharedPreferences.intOrNull(key: String): Int? =
+        if (contains(key)) getInt(key, 0) else null
+
+    private fun android.content.SharedPreferences.Editor.putColor(key: String, value: Int?) {
+        if (value == null) remove(key) else putInt(key, value)
+    }
+
     fun load(context: Context) {
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         miStyle = p.getBoolean("mi_style", true)
@@ -65,7 +101,12 @@ object UiExtras {
         miRows = p.getInt("mi_rows", 2).coerceIn(1, 4)
         miBigColumns = p.getInt("mi_big_columns", 2).coerceIn(1, 3)
         miBigRows = p.getInt("mi_big_rows", 2).coerceIn(1, 3)
-        miIconScale = p.getFloat("mi_icon_scale", 1f).coerceIn(0.8f, 1.3f)
+        miIconScale = p.getFloat("mi_icon_scale", 1f).coerceIn(0.7f, 1.4f)
+        actionBackground = p.intOrNull("action_bg")
+        actionTextColor = p.intOrNull("action_text")
+        actionBorderColor = p.intOrNull("action_border")
+        actionBorderWidth = p.getInt("action_border_width", -1).coerceIn(-1, 3)
+        actionRelief = p.getBoolean("action_relief", false)
         spanish = p.getBoolean("spanish", true)
         pureBlack = p.getBoolean("pure_black", true)
         swipeUpClose = p.getBoolean("swipe_up_close", true)
@@ -156,7 +197,7 @@ object UiExtras {
     }
 
     fun updateMiIconScale(context: Context, value: Float) {
-        miIconScale = value.coerceIn(0.8f, 1.3f)
+        miIconScale = value.coerceIn(0.7f, 1.4f)
         edit(context) { putFloat("mi_icon_scale", miIconScale) }
     }
 

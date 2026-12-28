@@ -282,6 +282,7 @@ fun SettingsScreen(
                 ?: if (selectedAccentColor.hex == 0L) MaterialTheme.colorScheme.primary
                 else androidx.compose.ui.graphics.Color(selectedAccentColor.hex),
         )
+        com.supershade.extras.ActionButtonSettingsCard()
         com.supershade.extras.ExtrasSettingsCard()
         com.supershade.extras.HeadsUpSettingsCard()
 

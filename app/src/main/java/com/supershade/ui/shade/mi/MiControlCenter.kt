@@ -1,6 +1,21 @@
 package com.supershade.ui.shade.mi
 
 import android.content.Intent
+import com.supershade.extras.ShapeStyle
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.Canvas
 import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -85,7 +100,14 @@ private fun inactiveColor(): Color =
 private fun activeContentColor(): Color =
     LocalShadeColorCustomization.current.activeControlText ?: MaterialTheme.colorScheme.onPrimary
 
-/** Fondo con la forma elegida (emblema, círculo, cuadrado redondeado o cuadrado). */
+@Composable
+private fun shapeFill(shape: MiIconShape, active: Boolean): Color = when {
+    active -> MaterialTheme.colorScheme.primary
+    shape.isHollow -> SubtitleGray.copy(alpha = 0.6f)
+    else -> inactiveColor()
+}
+
+/** Fondo vectorial con la forma elegida. [color] es el color que el usuario tiene configurado. */
 @Composable
 fun MiShapeBox(
     shape: MiIconShape,
@@ -96,7 +118,7 @@ fun MiShapeBox(
     content: @Composable () -> Unit,
 ) {
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
-        if (shape == MiIconShape.EMBLEM) {
+        if (shape.style == ShapeStyle.EMBLEM) {
             if (gap) {
                 Image(painterResource(R.drawable.ic_mi_emblem_gap), null, Modifier.fillMaxSize())
             }
@@ -106,17 +128,56 @@ fun MiShapeBox(
                 colorFilter = ColorFilter.tint(color),
                 modifier = Modifier.fillMaxSize(),
             )
-        } else {
-            val clip = when (shape) {
-                MiIconShape.CIRCLE -> CircleShape
-                MiIconShape.ROUNDED -> RoundedCornerShape(size * 0.3f)
-                else -> RoundedCornerShape(4.dp)
+        } else if (shape.style != ShapeStyle.NONE) {
+            val outline = remember(shape) { PathParser().parsePathString(shape.path).toPath() }
+            val detail = remember(shape) { PathParser().parsePathString(shape.detail).toPath() }
+            val solid = remember(shape) { PathParser().parsePathString(shape.solidDetail).toPath() }
+            if (shape.path.contains("M20,8")) outline.fillType = PathFillType.EvenOdd
+            Canvas(Modifier.fillMaxSize()) {
+                val factor = this.size.minDimension / 48f
+                scale(factor, factor, pivot = Offset.Zero) {
+                    drawShape(shape.style, outline, color)
+                    if (shape.detail.isNotEmpty()) {
+                        drawPath(detail, Color.Black.copy(alpha = 0.42f), style = Stroke(1.8f, cap = StrokeCap.Round))
+                    }
+                    if (shape.solidDetail.isNotEmpty()) drawPath(solid, Color.Black.copy(alpha = 0.6f))
+                }
             }
-            Box(Modifier.fillMaxSize().clip(clip).background(color))
         }
-        content()
+        Box(
+            Modifier.offset(size * (shape.glyphDx / 48f), size * (shape.glyphDy / 48f)),
+            contentAlignment = Alignment.Center,
+        ) { content() }
     }
 }
+
+private fun DrawScope.drawShape(style: ShapeStyle, path: Path, color: Color) {
+    when (style) {
+        ShapeStyle.OUTLINE -> drawPath(path, color, style = Stroke(2.5f))
+        ShapeStyle.DASH -> drawPath(
+            path,
+            color,
+            style = Stroke(2.5f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 4.99f))),
+        )
+        ShapeStyle.HALO -> {
+            drawPath(path, color.copy(alpha = color.alpha * 0.3f))
+            drawPath(path, color, style = Stroke(2.5f))
+        }
+        ShapeStyle.GRADIENT -> drawPath(
+            path,
+            Brush.verticalGradient(
+                listOf(lerp(color, Color.White, 0.38f), color, lerp(color, Color.Black, 0.35f)),
+                startY = 3f,
+                endY = 45f,
+            ),
+        )
+        else -> drawPath(path, color)
+    }
+}
+
+/** Tamaño del icono interior según la forma. */
+private fun glyphSize(shape: MiIconShape, base: Float): Dp =
+    (base * if (shape == MiIconShape.NONE) 1.25f else shape.glyphScale).dp
 
 @Composable
 fun MiHeader(
@@ -197,8 +258,8 @@ fun MiControlPanel(
         visible.chunked(cols).forEach { row ->
             Row(Modifier.fillMaxWidth()) {
                 row.forEach { tile ->
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        QuickIcon(tile, { onTileClick(tile) }, { onTileLongClick(tile) })
+                    BoxWithConstraints(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        QuickIcon(tile, maxWidth, { onTileClick(tile) }, { onTileLongClick(tile) })
                     }
                 }
                 repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
@@ -295,8 +356,8 @@ private fun BigCard(
                 Modifier.align(Alignment.BottomEnd).size(28.dp).clickable(onClick = onLongClick),
                 contentAlignment = Alignment.BottomEnd,
             ) {
-                androidx.compose.foundation.Canvas(Modifier.padding(7.dp).size(8.dp)) {
-                    val path = androidx.compose.ui.graphics.Path().apply {
+                Canvas(Modifier.padding(7.dp).size(8.dp)) {
+                    val path = Path().apply {
                         moveTo(size.width, 0f)
                         lineTo(size.width, size.height)
                         lineTo(0f, size.height)
@@ -311,14 +372,20 @@ private fun BigCard(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun QuickIcon(tile: TileDefinition, onClick: () -> Unit, onLongClick: () -> Unit) {
-    val scale = UiExtras.miIconScale
+private fun QuickIcon(tile: TileDefinition, maxSize: Dp, onClick: () -> Unit, onLongClick: () -> Unit) {
+    // El icono nunca se sale de su celda, aunque haya 5 columnas y el tamaño al máximo.
+    val scale = minOf(UiExtras.miIconScale, maxSize.value / 56f)
     val active = tile.isActive
-    val content = if (active) activeContentColor() else MaterialTheme.colorScheme.onSurface
+    val shape = UiExtras.miShape
+    val content = when {
+        !active -> MaterialTheme.colorScheme.onSurface
+        shape.isHollow -> MaterialTheme.colorScheme.primary
+        else -> activeContentColor()
+    }
     val label = tile.label.ifBlank { humanizeTileLabel(tile.id) }
     MiShapeBox(
-        shape = UiExtras.miShape,
-        color = if (active) MaterialTheme.colorScheme.primary else inactiveColor(),
+        shape = shape,
+        color = shapeFill(shape, active),
         size = (56 * scale).dp,
         gap = active,
         modifier = Modifier
@@ -328,7 +395,7 @@ private fun QuickIcon(tile: TileDefinition, onClick: () -> Unit, onLongClick: ()
                 stateDescription = if (active) "Active" else "Off"
             },
     ) {
-        TileGlyph(tile, content, (24 * scale).dp)
+        TileGlyph(tile, content, glyphSize(shape, 24 * scale))
     }
 }
 
@@ -375,8 +442,8 @@ private fun MiBrightnessBar(brightness: Int, onChange: (Int) -> Unit) {
     ) {
         MiShapeBox(
             shape = UiExtras.miShape,
-            color = if (isAuto) MaterialTheme.colorScheme.primary else inactiveColor(),
-            size = 48.dp,
+            color = shapeFill(UiExtras.miShape, isAuto),
+            size = (48 * UiExtras.miIconScale).dp,
             gap = isAuto,
             modifier = Modifier.clickable {
                 if (Settings.System.canWrite(context)) {
@@ -400,7 +467,11 @@ private fun MiBrightnessBar(brightness: Int, onChange: (Int) -> Unit) {
                 text = "A",
                 fontSize = 17.sp,
                 fontWeight = FontWeight.Black,
-                color = if (isAuto) activeContentColor() else MaterialTheme.colorScheme.onSurface,
+                color = when {
+                    !isAuto -> MaterialTheme.colorScheme.onSurface
+                    UiExtras.miShape.isHollow -> MaterialTheme.colorScheme.primary
+                    else -> activeContentColor()
+                },
             )
         }
         Box(

@@ -939,8 +939,8 @@ class HeadsUpOverlay(
                                     else -> null
                                 }
                                 notification.actions.take(3).forEach { action ->
-                                    val actionFontSize = if (action.label.length > 11) 10.sp else 11.sp
-                                    OutlinedButton(
+                                    com.supershade.extras.NotificationActionButton(
+                                        label = if (theme is ShadeTheme.Nothing) action.label.uppercase() else action.label,
                                         onClick = {
                                             haptics.tileToggleOn()
                                             onPauseAutoDismiss()
@@ -951,27 +951,15 @@ class HeadsUpOverlay(
                                                 onHide()
                                             }
                                         },
+                                        shape = actionShape,
+                                        background = Color.Transparent,
+                                        textColor = if (theme is ShadeTheme.Cyberpunk) Color(0xFF00F0FF) else MaterialTheme.colorScheme.primary,
+                                        border = actionBorder,
+                                        fontFamily = if (theme is ShadeTheme.Cyberpunk) FontFamily.Monospace else FontFamily.Default,
                                         modifier = Modifier
                                             .weight(1f)
                                             .height(36.dp),
-                                        shape = actionShape,
-                                        border = actionBorder,
-                                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                    ) {
-                                        Text(
-                                            text = if (theme is ShadeTheme.Nothing) action.label.uppercase() else action.label,
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontSize = actionFontSize,
-                                                fontWeight = FontWeight.SemiBold,
-                                                fontFamily = if (theme is ShadeTheme.Cyberpunk) FontFamily.Monospace else FontFamily.Default,
-                                                letterSpacing = if (theme is ShadeTheme.Nothing) 0.5.sp else 0.sp,
-                                            ),
-                                            color = if (theme is ShadeTheme.Cyberpunk) Color(0xFF00F0FF) else MaterialTheme.colorScheme.primary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            softWrap = false,
-                                        )
-                                    }
+                                    )
                                 }
                             }
                         }

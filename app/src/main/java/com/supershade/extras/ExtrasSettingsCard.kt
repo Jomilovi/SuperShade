@@ -1,6 +1,18 @@
 package com.supershade.extras
 
 import androidx.compose.foundation.background
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -92,6 +104,65 @@ fun HeadsUpSettingsCard() {
     }
 }
 
+/** Miniatura de una forma con el color activo del usuario. */
+@Composable
+private fun ShapePreview(shape: MiIconShape, accent: Color, size: Dp) {
+    val tint = when {
+        shape.isHollow -> accent
+        accent.luminance() > 0.52f -> Color.Black
+        else -> Color.White
+    }
+    MiShapeBox(shape, accent, size) {
+        Icon(Icons.Default.Wifi, contentDescription = null, tint = tint, modifier = Modifier.size(size * 0.45f * shape.glyphScale))
+    }
+}
+
+/** Fila que muestra la forma actual y abre la lista completa. */
+@Composable
+private fun ShapePickerRow(accent: Color) {
+    val context = LocalContext.current
+    var open by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().clickable { open = true },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Quick settings icon shape")
+            Text(UiExtras.miShape.label, style = MaterialTheme.typography.bodySmall)
+        }
+        // La miniatura sigue el "Tamaño del control".
+        Box(Modifier.size(62.dp), contentAlignment = Alignment.Center) {
+            ShapePreview(UiExtras.miShape, accent, (40 * UiExtras.miIconScale).dp)
+        }
+    }
+    if (!open) return
+    val listState = rememberLazyListState(UiExtras.miShape.ordinal)
+    AlertDialog(
+        onDismissRequest = { open = false },
+        title = { Text("Quick settings icon shape") },
+        text = {
+            LazyColumn(state = listState, modifier = Modifier.heightIn(max = 440.dp)) {
+                items(MiIconShape.entries, key = { it.id }) { shape ->
+                    val select = {
+                        UiExtras.updateMiShape(context, shape)
+                        open = false
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().clickable(onClick = select).padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        RadioButton(selected = UiExtras.miShape == shape, onClick = select)
+                        Text(shape.label, modifier = Modifier.weight(1f))
+                        ShapePreview(shape, accent, 40.dp)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { open = false }) { Text("Cancelar") } },
+    )
+}
+
 /** Ajustes del estilo Control Center. [accent] es el color que el usuario tiene elegido. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -114,26 +185,7 @@ fun MiControlSettingsCard(accent: Color) {
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Quick settings icon shape", modifier = Modifier.weight(1f))
-                MiShapeBox(UiExtras.miShape, accent, 40.dp) {
-                    Icon(
-                        Icons.Default.Wifi,
-                        contentDescription = null,
-                        tint = if (accent.luminance() > 0.52f) Color.Black else Color.White,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MiIconShape.entries.forEach { shape ->
-                    FilterChip(
-                        selected = UiExtras.miShape == shape,
-                        onClick = { UiExtras.updateMiShape(context, shape) },
-                        label = { Text(shape.label) },
-                    )
-                }
-            }
+            ShapePickerRow(accent)
 
             GridPicker(
                 title = "Controls grid (rows × columns)",
@@ -157,8 +209,8 @@ fun MiControlSettingsCard(accent: Color) {
             Slider(
                 value = UiExtras.miIconScale,
                 onValueChange = { UiExtras.updateMiIconScale(context, it) },
-                valueRange = 0.8f..1.3f,
-                steps = 9,
+                valueRange = 0.7f..1.4f,
+                steps = 13,
             )
         }
     }

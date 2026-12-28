@@ -5,6 +5,15 @@ Releases follow [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.9.41] — 2026-12-28
+
+- Notificaciones expandidas: cuerpo completo (hasta 24 líneas) para textos grandes, listas y conversaciones.
+- Selector de forma de los íconos con 35 formas vectoriales y vista previa.
+- Botones de notificación: colores de fondo, texto y borde, grosor y efecto de alto relieve.
+- Tamaño del control: se refleja en la miniatura y en el botón de brillo automático; rango 70–140 %.
+
+---
+
 ## [1.9.38] — 2026-12-27
 
 ### Cambios (incorporados del SuperShade original 1.9.37)
