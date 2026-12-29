@@ -26,6 +26,10 @@ Kotlin + Jetpack Compose + Koin + Shizuku. Project at `~/projects/SuperShade/`.
 
 ## Session History (newest first)
 
+### 2026-12-29 — Claude Code — v1.9.42
+- `ColorPickerDialog.kt` replaces every hex/swatch dialog. `PanelSwipeClose.kt` handles swipe-up when nothing scrolls.
+- Over screens that hide app overlays (Settings, permission dialogs) the shade is added as `TYPE_ACCESSIBILITY_OVERLAY`; elsewhere it stays `TYPE_APPLICATION_OVERLAY` so the IME stays above it.
+
 ### 2026-10-06 — Antigravity (Gemini 3.8 Flash) — v1.9.36
 
 **Done:**

@@ -107,6 +107,8 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -280,6 +282,9 @@ fun ShadeRoot(
 
     val isTogether = state.splitGestureMode.isTogether
     val activePanel = state.activePanel
+    val togetherScroll = rememberScrollState()
+    val quickSettingsScroll = rememberScrollState()
+    val latestHasNotifications by rememberUpdatedState(state.visibleNotifications.isNotEmpty())
 
     val nestedScrollConnection = remember(isTogether, isQsExpanded, activePanel, isEditingTiles, swipeUpClose) {
         object : NestedScrollConnection {
@@ -432,7 +437,7 @@ fun ShadeRoot(
                                 transformOrigin = TransformOrigin(0.5f, 0f)
                             }
                             .background(glassBackdrop)
-                            .pointerInput(isQsExpanded, isEditingTiles, isTogether, state.activePanel, state.visibleNotifications.size, swipeUpClose) {
+                            .pointerInput(isQsExpanded, isEditingTiles, isTogether, state.activePanel, swipeUpClose) {
                                 if (isEditingTiles) return@pointerInput
                                 val px = this.density
                                 val edgeZonePx = (28f * px).toInt()
@@ -447,8 +452,29 @@ fun ShadeRoot(
                                     if (System.currentTimeMillis() - openTimeMs < 400L) {
                                         return@awaitEachGesture
                                     }
+                                    // Sin nada que desplazar (p. ej. sin notificaciones) el panel atiende el
+                                    // gesto antes que sus hijos, para que no quede atascado a medio cerrar.
+                                    val nothingToScroll = when {
+                                        isTogether -> togetherScroll.maxValue == 0
+                                        state.activePanel == ShadePanel.NOTIFICATIONS -> !latestHasNotifications
+                                        else -> quickSettingsScroll.maxValue == 0
+                                    }
+                                    if (swipeUpClose && nothingToScroll) {
+                                        trackSwipeUpToClose(
+                                            down = down,
+                                            offset = dragOffset,
+                                            scope = coroutineScope,
+                                            closeDistancePx = dismissThresholdPx,
+                                            flingVelocityPx = velocityThresholdPxPerSec,
+                                            screenHeightPx = screenHeightPx,
+                                            onThreshold = { haptics.sheetDetent() },
+                                            onClose = onDismiss,
+                                        )
+                                        return@awaitEachGesture
+                                    }
+
                                     var consumed = false
-                                    var lastY = down.position.y
+                                    var fingerDy = 0f
                                     var totalDy = 0f
                                     var hasFiredDismissThresholdHaptic = false
                                     var childScrolled = false
@@ -456,7 +482,7 @@ fun ShadeRoot(
                                     tracker.addPosition(down.uptimeMillis, down.position)
 
                                     val isTouchInHomeBarZone = down.position.y >= (size.height - bottomHomeZonePx)
-                                    val hasNotifications = state.visibleNotifications.isNotEmpty()
+                                    val hasNotifications = latestHasNotifications
                                     // Touch is over scrollable feed only if outside top header and bottom home bar zone
                                     val isTouchOverScrollableFeed = !isTouchInHomeBarZone &&
                                                                     down.position.y >= headerZonePx &&
@@ -466,12 +492,12 @@ fun ShadeRoot(
                                     while (true) {
                                         val event = awaitPointerEvent()
                                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                        tracker.addPosition(change.uptimeMillis, change.position)
+                                        val deltaY = change.positionChangeIgnoreConsumed().y
+                                        fingerDy += deltaY
+                                        tracker.addPosition(change.uptimeMillis, Offset(change.position.x, down.position.y + fingerDy))
 
                                         val dx = change.position.x - down.position.x
-                                        val dy = change.position.y - down.position.y
-                                        val deltaY = change.position.y - lastY
-                                        lastY = change.position.y
+                                        val dy = fingerDy
 
                                         // Side edge inward swipe (AOSP / One UI predictive back navigation)
                                         // Strictly requires dominant horizontal swipe to prevent accidental trigger while scrolling
@@ -499,7 +525,10 @@ fun ShadeRoot(
                                         // Active when touch started in bottom home zone, header zone, or empty state
                                         if (swipeUpClose && change.isConsumed && !consumed) childScrolled = true
                                         if (childScrolled) {
-                                            if (!change.pressed) break
+                                            if (!change.pressed) {
+                                                coroutineScope.launch { settlePanelIfStuck(dragOffset) { viewModel.state.value.isOpen } }
+                                                break
+                                            }
                                         } else if (!isTouchOverScrollableFeed) {
                                             val isDominantVertical = isTouchInHomeBarZone || kotlin.math.abs(dy) > kotlin.math.abs(dx) * slopeMin
                                             if (isDominantVertical && (dy < -4f || dy > 4f || dragOffset.value != 0f)) {
@@ -678,7 +707,6 @@ fun ShadeRoot(
                         // Separate modes: fluid horizontal panel slide
                         if (isTogether) {
                             // ── TOGETHER MODE: QS tiles on top, notifications below, one scrollable feed ──
-                            val togetherScroll = rememberScrollState()
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
@@ -1035,7 +1063,7 @@ fun ShadeRoot(
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .nestedScroll(nestedScrollConnection)
-                                        .verticalScroll(rememberScrollState()),
+                                        .verticalScroll(quickSettingsScroll),
                                     verticalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
                                     if (com.supershade.extras.UiExtras.miStyle && !isEditingTiles) {

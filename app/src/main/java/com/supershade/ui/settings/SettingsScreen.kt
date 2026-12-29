@@ -3976,78 +3976,23 @@ private fun AccentPaletteHexPicker(
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(
-            text = customColor?.let { "HEX personalizado · ${it.toAccentHex()}" } ?: "Color HEX personalizado",
+            text = customColor?.let { "HEX personalizado · ${it.toAccentHex()}" } ?: "Color de resaltado personalizado",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         TextButton(onClick = { isDialogOpen = true }) {
-            Text(if (customColor == null) "Ingresar" else "Editar")
+            Text(if (customColor == null) "Elegir" else "Editar")
         }
     }
 
     if (isDialogOpen) {
-        var hex by remember(customColor) { mutableStateOf(customColor?.toAccentHex().orEmpty()) }
-        val parsed = remember(hex) { parseAccentHex(hex) }
-        AlertDialog(
-            onDismissRequest = { isDialogOpen = false },
-            title = { Text("Accent Color Palette · HEX") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Acepta #RRGGBB o #AARRGGBB. La vista previa cambia al escribir.", style = MaterialTheme.typography.bodySmall)
-                    OutlinedTextField(
-                        value = hex,
-                        onValueChange = { value -> if (value.length <= 9) hex = value },
-                        label = { Text("Color HEX") },
-                        placeholder = { Text("#FF00AA") },
-                        singleLine = true,
-                        isError = hex.isNotBlank() && parsed == null,
-                        leadingIcon = {
-                            Box(
-                                Modifier
-                                    .size(20.dp)
-                                    .clip(CircleShape)
-                                    .background(parsed ?: MaterialTheme.colorScheme.surfaceVariant)
-                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
-                            )
-                        },
-                    )
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = parsed ?: MaterialTheme.colorScheme.surfaceVariant,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            text = "Vista previa del acento",
-                            color = parsed?.let { if (android.graphics.Color.luminance(it.toArgb()) > 0.5f) Color.Black else Color.White }
-                                ?: MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.titleSmall,
-                            modifier = Modifier.padding(14.dp),
-                        )
-                    }
-                    if (hex.isNotBlank() && parsed == null) {
-                        Text("Código no válido. Usa 6 u 8 dígitos hexadecimales.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                    }
-                    if (customColor != null) {
-                        TextButton(onClick = { onColorChange(null); isDialogOpen = false }) {
-                            Text("Usar paleta seleccionada")
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                Button(onClick = { parsed?.let(onColorChange); isDialogOpen = false }, enabled = parsed != null) {
-                    Text("Aplicar")
-                }
-            },
-            dismissButton = { TextButton(onClick = { isDialogOpen = false }) { Text("Cancelar") } },
+        ColorPickerDialog(
+            initialColor = customColor ?: MaterialTheme.colorScheme.primary,
+            onDismiss = { isDialogOpen = false },
+            onApply = { onColorChange(it); isDialogOpen = false },
+            onReset = { onColorChange(null); isDialogOpen = false },
         )
     }
-}
-
-private fun parseAccentHex(raw: String): Color? {
-    val value = raw.trim().removePrefix("#")
-    if (!value.matches(Regex("(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})"))) return null
-    return runCatching { Color(android.graphics.Color.parseColor("#$value")) }.getOrNull()
 }
 
 private fun Color.toAccentHex(): String = "#%08X".format(android.graphics.Color.argb(

@@ -5,6 +5,14 @@ Releases follow [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [1.9.42] — 2026-12-29
+
+- Nuevo selector de color (cuadro de saturación y brillo, barra de tono y código HEX) para el color de resaltado y para todos los colores personalizables.
+- El panel se cierra al deslizarlo hacia arriba cuando no hay notificaciones, sin quedar atascado.
+- El panel aparece sobre los Ajustes del teléfono (requiere el servicio de accesibilidad activado).
+
+---
+
 ## [1.9.41] — 2026-12-28
 
 - Notificaciones expandidas: cuerpo completo (hasta 24 líneas) para textos grandes, listas y conversaciones.

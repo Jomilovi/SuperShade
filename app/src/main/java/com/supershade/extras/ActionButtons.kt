@@ -15,18 +15,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -61,7 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.supershade.i18n.Text
-import kotlin.math.roundToInt
+import com.supershade.ui.settings.ColorPickerDialog
 import androidx.compose.material3.Text as Material3Text
 
 /**
@@ -175,11 +170,6 @@ private fun Modifier.relief(shape: Shape, fill: Color, edge: Color, edgeDp: Int,
             }
         }
 
-private val SWATCHES = listOf(
-    Color.Black, Color(0xFF1C1C1E), Color.White, Color(0xFF2575FC), Color(0xFF00BCD4),
-    Color(0xFF10B981), Color(0xFF8B5CF6), Color(0xFFF59E0B), Color(0xFFF43F5E),
-)
-
 /** Ajustes de los botones de acción, con vista previa en vivo. */
 @Composable
 fun ActionButtonSettingsCard() {
@@ -239,47 +229,15 @@ private fun ColorRow(title: String, value: Int?, onPick: (Int?) -> Unit) {
         }
         Swatch(value?.let { Color(it) } ?: Color.Transparent)
     }
-    if (!open) return
-
-    val start = value?.let { Color(it) } ?: Color(0xFF2575FC)
-    var rgb by remember { mutableStateOf("%06X".format(start.toArgb() and 0xFFFFFF)) }
-    var alpha by remember { mutableFloatStateOf(start.alpha) }
-    val parsed = rgb.takeIf { it.matches(Regex("[0-9a-fA-F]{6}")) }?.let {
-        Color(0xFF000000.toInt() or it.toInt(16)).copy(alpha = alpha)
+    if (open) {
+        ColorPickerDialog(
+            initialColor = value?.let { Color(it) } ?: Color(0xFF2575FC),
+            onDismiss = { open = false },
+            onApply = { onPick(it.toArgb()); open = false },
+            onReset = { onPick(null); open = false },
+            showOpacity = true,
+        )
     }
-    AlertDialog(
-        onDismissRequest = { open = false },
-        title = { Text(title) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SWATCHES.chunked(5).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        row.forEach { color ->
-                            Swatch(color, Modifier.clickable { rgb = "%06X".format(color.toArgb() and 0xFFFFFF) })
-                        }
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
-                        value = rgb,
-                        onValueChange = { rgb = it.removePrefix("#").take(6) },
-                        label = { Text("Color HEX") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Box(Modifier.width(10.dp))
-                    Swatch(parsed ?: Color.Transparent)
-                }
-                Text("Opacidad: ${(alpha * 100).roundToInt()} %")
-                Slider(value = alpha, onValueChange = { alpha = it })
-                TextButton(onClick = { onPick(null); open = false }) { Text("Usar color del tema") }
-            }
-        },
-        confirmButton = {
-            TextButton(enabled = parsed != null, onClick = { onPick(parsed?.toArgb()); open = false }) { Text("Aplicar") }
-        },
-        dismissButton = { TextButton(onClick = { open = false }) { Text("Cancelar") } },
-    )
 }
 
 @Composable

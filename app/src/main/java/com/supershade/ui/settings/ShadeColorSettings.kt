@@ -10,12 +10,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import com.supershade.i18n.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,11 +23,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.supershade.ui.theme.ShadeColorCustomization
 import com.supershade.ui.theme.ShadeColorTarget
-
-private val commonColors = listOf(
-    Color.Black, Color.White, Color(0xFF2575FC), Color(0xFF10B981),
-    Color(0xFF8B5CF6), Color(0xFFF59E0B), Color(0xFFF43F5E), Color(0xFF00BCD4),
-)
 
 @Composable
 fun ShadeColorSettings(
@@ -91,68 +82,17 @@ fun ShadeColorSettings(
     }
 
     editingTarget?.let { target ->
-        var hex by remember(target, colors) {
-            mutableStateOf((colors.colorFor(target) ?: defaultColor(target)).toHex())
-        }
-        val parsed = remember(hex) { parseShadeColorHex(hex) }
-        val title = targets.first { it.first == target }.second
-        AlertDialog(
-            onDismissRequest = { editingTarget = null },
-            title = { Text(title) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Selecciona un color o escribe su código HEX.", style = MaterialTheme.typography.bodySmall)
-                    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                        commonColors.chunked(4).forEach { rowColors ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                                rowColors.forEach { swatch ->
-                                    androidx.compose.foundation.layout.Box(
-                                        Modifier
-                                            .size(30.dp)
-                                            .background(swatch, CircleShape)
-                                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
-                                            .clickable { hex = swatch.toHex() },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    OutlinedTextField(
-                        value = hex,
-                        onValueChange = { if (it.length <= 9) hex = it },
-                        label = { Text("Color HEX") },
-                        singleLine = true,
-                        leadingIcon = {
-                            androidx.compose.foundation.layout.Box(
-                                Modifier
-                                    .size(20.dp)
-                                    .background(parsed ?: Color.Transparent, CircleShape)
-                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
-                            )
-                        },
-                    )
-                    TextButton(onClick = { onColorChange(target, null); editingTarget = null }) {
-                        Text("Usar color del tema")
-                    }
-                }
-            },
-            confirmButton = {
-                Button(onClick = { parsed?.let { onColorChange(target, it) }; editingTarget = null }, enabled = parsed != null) {
-                    Text("Aplicar")
-                }
-            },
-            dismissButton = { TextButton(onClick = { editingTarget = null }) { Text("Cancelar") } },
+        ColorPickerDialog(
+            initialColor = colors.colorFor(target) ?: defaultColor(target),
+            onDismiss = { editingTarget = null },
+            onApply = { onColorChange(target, it); editingTarget = null },
+            onReset = { onColorChange(target, null); editingTarget = null },
+            showOpacity = true,
         )
     }
 }
 
 private fun Color.toHex(): String = "#%08X".format(toArgbInt())
-
-private fun parseShadeColorHex(raw: String): Color? {
-    val value = raw.trim().removePrefix("#")
-    if (!value.matches(Regex("(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})"))) return null
-    return runCatching { Color(android.graphics.Color.parseColor("#$value")) }.getOrNull()
-}
 
 private fun Color.toArgbInt(): Int = android.graphics.Color.argb(
     (alpha * 255).toInt(),
