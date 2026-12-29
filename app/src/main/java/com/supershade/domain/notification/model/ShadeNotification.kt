@@ -30,6 +30,10 @@ data class ShadeNotification(
     val isOngoing: Boolean = false,
     val otpCode: String? = null,
     val isVipAlert: Boolean = false,
+    /** Color principal que declara la app para su notificación (0 = ninguno). */
+    val color: Int = 0,
+    /** Cuerpo completo para la vista expandida; [text] sigue siendo el resumen colapsado. */
+    val expandedText: String = text,
 )
 
 data class NotificationAction(
@@ -83,6 +87,7 @@ fun StatusBarNotification.toShadeNotification(category: ShadeCategory): ShadeNot
         packageName = packageName,
         title = rawTitle.trim(),
         text = rawText.trim(),
+        expandedText = expandedBody(extras, rawText),
         subText = rawSubText?.trim(),
         category = category,
         smallIcon = notification.smallIcon,
@@ -107,8 +112,36 @@ fun StatusBarNotification.toShadeNotification(category: ShadeCategory): ShadeNot
         isProgressIndeterminate = isProgressIndeterminate,
         picture = picture,
         channelId = notification.channelId,
+        color = notification.color,
         isOngoing = (notification.flags and Notification.FLAG_ONGOING_EVENT != 0) || !isClearable,
         otpCode = com.supershade.domain.notification.OtpDetector.extractOtp(rawTitle, rawText, rawSubText),
         isVipAlert = com.supershade.domain.notification.OtpDetector.isVipAlert(rawTitle, rawText, rawSubText),
     )
+}
+
+/** Mensajes (MessagingStyle), texto grande (BigTextStyle), líneas (InboxStyle) y, al final, el texto normal. */
+private fun expandedBody(extras: android.os.Bundle, fallback: String): String {
+    @Suppress("DEPRECATION")
+    val messages = extras.getParcelableArray(Notification.EXTRA_MESSAGES)
+        ?.mapNotNull { it as? android.os.Bundle }
+        .orEmpty()
+    val isGroupChat = extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false)
+    val chat = messages.takeLast(25).mapNotNull { message ->
+        val body = message.getCharSequence("text")?.toString()?.trim()
+        if (body.isNullOrEmpty()) return@mapNotNull null
+        val sender = message.getCharSequence("sender")?.toString()?.trim()
+        if (isGroupChat && !sender.isNullOrEmpty()) "$sender: $body" else body
+    }.joinToString("\n")
+    if (chat.isNotBlank()) return chat
+
+    val big = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.trim()
+    if (!big.isNullOrEmpty()) return big
+
+    val lines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
+        ?.map { it.toString().trim() }
+        ?.filter { it.isNotEmpty() }
+        ?.joinToString("\n")
+    if (!lines.isNullOrEmpty()) return lines
+
+    return fallback.trim()
 }

@@ -68,7 +68,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.supershade.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -292,7 +292,7 @@ fun AudioOutputChip(
                 is ShadeTheme.Cyberpunk -> currentOutput
                 else -> currentOutput
             }
-            Text(
+            androidx.compose.material3.Text(
                 text = displayText,
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontSize = 11.sp,
@@ -739,7 +739,7 @@ fun OneUi9MediaCard(
                 }
 
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
+                    androidx.compose.material3.Text(
                         text = media.title.ifBlank { "Unknown Title" },
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                         color = Color.White,
@@ -747,7 +747,7 @@ fun OneUi9MediaCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     if (media.artist.isNotBlank()) {
-                        Text(
+                        androidx.compose.material3.Text(
                             text = media.artist,
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.75f),
@@ -879,7 +879,7 @@ fun OneUi9MediaCard(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            Text(
+                            androidx.compose.material3.Text(
                                 text = media.title.ifBlank { "Unknown Title" },
                                 style = MaterialTheme.typography.titleMedium.copy(
                                     fontWeight = FontWeight.Bold,
@@ -896,7 +896,7 @@ fun OneUi9MediaCard(
                             )
                         }
                         if (media.artist.isNotBlank()) {
-                            Text(
+                            androidx.compose.material3.Text(
                                 text = media.artist,
                                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
                                 color = Color.White.copy(alpha = 0.78f),
@@ -1224,7 +1224,7 @@ fun NothingMediaCard(
                 }
 
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
+                    androidx.compose.material3.Text(
                         text = media.title.ifBlank { "UNKNOWN" }.uppercase(),
                         style = MaterialTheme.typography.titleSmall.copy(
                             fontWeight = FontWeight.Bold,
@@ -1339,7 +1339,7 @@ fun NothingMediaCard(
                     }
 
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
+                        androidx.compose.material3.Text(
                             text = media.title.ifBlank { "UNKNOWN TITLE" }.uppercase(),
                             style = MaterialTheme.typography.titleMedium.copy(
                                 fontWeight = FontWeight.Bold,
@@ -1984,7 +1984,7 @@ fun PureMaterialMediaCard(
                 }
 
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
+                    androidx.compose.material3.Text(
                         text = media.title.ifBlank { "Unknown Title" },
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onSurface,
@@ -1992,7 +1992,7 @@ fun PureMaterialMediaCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     if (media.artist.isNotBlank()) {
-                        Text(
+                        androidx.compose.material3.Text(
                             text = media.artist,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,

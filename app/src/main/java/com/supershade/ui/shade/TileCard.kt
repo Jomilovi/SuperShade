@@ -8,6 +8,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.material.icons.automirrored.filled.StickyNote2
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -30,6 +31,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -37,6 +39,7 @@ import com.supershade.haptics.LocalSuperHaptics
 import com.supershade.haptics.SuperHaptics
 import com.supershade.ui.theme.BackdropTheme
 import com.supershade.ui.theme.LocalBackdropTheme
+import com.supershade.ui.theme.LocalShadeColorCustomization
 import com.supershade.ui.theme.getCardBorder
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -97,11 +100,12 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.MusicNote
+import com.supershade.domain.tile.canonicalTileId
 import com.supershade.domain.tile.humanizeTileLabel
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.supershade.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -116,6 +120,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -137,6 +142,7 @@ fun TileCard(
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
     isEditing: Boolean = false,
+    isPrimaryTile: Boolean = false,
     /** Set to true when this card is being dragged (renders with lifted shadow/scale) */
     isDragging: Boolean = false,
     onRemove: (() -> Unit)? = null,
@@ -145,11 +151,12 @@ fun TileCard(
     val haptic = LocalHapticFeedback.current
     val haptics = LocalSuperHaptics.current ?: remember(context) { SuperHaptics(context) }
     val shapeScheme = com.supershade.ui.theme.LocalShadeShapeScheme.current
+    val appliedTileShape = if (isPrimaryTile) TileShape.ROUNDED_RECTANGLE else tileShape
 
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
 
-    val baseCorner = when (tileShape) {
+    val baseCorner = when (appliedTileShape) {
         TileShape.SQUIRCLE -> 22.dp
         TileShape.ROUNDED -> 16.dp
         TileShape.PILL -> 28.dp
@@ -171,10 +178,11 @@ fun TileCard(
     )
 
     val cardShape = when {
-        tileShape == TileShape.SQUIRCLE && theme is ShadeTheme.Cyberpunk -> ChamferedCornerShape(if (isPressed) 5.dp else 8.dp)
-        tileShape == TileShape.SQUIRCLE && theme is ShadeTheme.Nothing -> RoundedCornerShape(if (isPressed) 12.dp else 16.dp)
+        isPrimaryTile -> RoundedCornerShape(18.dp)
+        appliedTileShape == TileShape.SQUIRCLE && theme is ShadeTheme.Cyberpunk -> ChamferedCornerShape(if (isPressed) 5.dp else 8.dp)
+        appliedTileShape == TileShape.SQUIRCLE && theme is ShadeTheme.Nothing -> RoundedCornerShape(if (isPressed) 12.dp else 16.dp)
         baseCorner != null -> RoundedCornerShape(dynamicCornerRadius)
-        else -> shapeScheme.tile
+        else -> if (appliedTileShape == tileShape) shapeScheme.tile else com.supershade.ui.theme.ShadeShapeScheme.fromTileShape(appliedTileShape).tile
     }
 
     // Scale: pressed shrink, dragging lift, otherwise 1f
@@ -215,7 +223,7 @@ fun TileCard(
 
     val containerColor by animateColorAsState(
         targetValue = when {
-            tile.isActive && tileShape.isOutlineStyle() -> MaterialTheme.colorScheme.surfaceContainerHigh
+            tile.isActive && appliedTileShape.isOutlineStyle() -> MaterialTheme.colorScheme.surfaceContainerHigh
             tile.isActive -> MaterialTheme.colorScheme.primary
             else -> MaterialTheme.colorScheme.surfaceContainerHigh
         },
@@ -224,8 +232,8 @@ fun TileCard(
     )
     val contentColor by animateColorAsState(
         targetValue = when {
-            tile.isActive && tileShape.isOutlineStyle() -> MaterialTheme.colorScheme.primary
-            tile.isActive -> MaterialTheme.colorScheme.onPrimary
+            tile.isActive && appliedTileShape.isOutlineStyle() -> LocalShadeColorCustomization.current.activeControlText ?: MaterialTheme.colorScheme.primary
+            tile.isActive -> LocalShadeColorCustomization.current.activeControlText ?: MaterialTheme.colorScheme.onPrimary
             else -> MaterialTheme.colorScheme.onSurface
         },
         animationSpec = com.supershade.ui.theme.M3ExpressiveMotion.effectsDefault(),
@@ -234,11 +242,11 @@ fun TileCard(
 
     val indication = LocalIndication.current
     val borderStroke = when {
-        tileShape.isOutlineStyle() && tileShape != TileShape.CIRCLE_DASH -> BorderStroke(
+        appliedTileShape.isOutlineStyle() && appliedTileShape != TileShape.CIRCLE_DASH -> BorderStroke(
             if (tile.isActive) 1.7.dp else 1.dp,
             if (tile.isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
         )
-        tileShape == TileShape.CIRCLE_DASH -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        appliedTileShape == TileShape.CIRCLE_DASH -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         theme is ShadeTheme.Cyberpunk -> BorderStroke(
             1.2.dp,
             if (tile.isActive) MaterialTheme.colorScheme.primary else Color(0xFF00F0FF).copy(alpha = 0.35f),
@@ -285,6 +293,7 @@ fun TileCard(
             }
             .semantics {
                 role = Role.Switch
+                contentDescription = tile.label.ifBlank { humanizeTileLabel(tile.id) }
                 stateDescription = stateDesc
                 tile.settingsAction?.let { action ->
                     customActions = listOf(
@@ -317,7 +326,7 @@ fun TileCard(
                 )
             }
 
-            TileShapeDecoration(tileShape, tile.isActive)
+            TileShapeDecoration(appliedTileShape, tile.isActive)
 
             // Click / long-press — disabled while editing (parent handles drag)
             val clickModifier = if (!isEditing) {
@@ -353,11 +362,11 @@ fun TileCard(
                     .fillMaxSize()
                     .then(clickModifier)
                     .padding(horizontal = horizPadding, vertical = vertPadding),
-                verticalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = if (isPrimaryTile || isEditing) Arrangement.SpaceBetween else Arrangement.Center,
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = if (isPrimaryTile || isEditing) Arrangement.SpaceBetween else Arrangement.Center,
                 ) {
                     val resolvedIcon = tileIcon(tile.id, tile.isActive, tile.subtitle)
                     if (resolvedIcon != Icons.Filled.Widgets) {
@@ -400,7 +409,7 @@ fun TileCard(
                             },
                     )
                 }
-                    if (activeDotScale > 0.05f) {
+                    if ((isPrimaryTile || isEditing) && activeDotScale > 0.05f) {
                         val dotColor = when (theme) {
                             is ShadeTheme.Nothing -> Color(0xFFD71920) // Nothing signature glyph red
                             is ShadeTheme.Cyberpunk -> MaterialTheme.colorScheme.secondary // Hot neon pink
@@ -425,6 +434,9 @@ fun TileCard(
                 }.value
                 val baseSize = (baseFontSize * sizeScale).coerceIn(8.5f, 14f).sp
                 val rawLabel = tile.label.ifBlank { humanizeTileLabel(tile.id) }
+                val isWifiTile = tile.id.lowercase().let { it.contains("wifi") || it.contains("internet") }
+                val isNetworkTile = isWifiTile || canonicalTileId(tile.id) == "cell"
+                val showNetworkName = isNetworkTile && !isEditing
                 val displayLabel = when {
                     tile.id.lowercase().contains("rotation") -> if (tile.isActive) "Auto rotate" else "Portrait"
                     tile.id.lowercase().contains("mute") || tile.id.lowercase().contains("sound") -> tile.subtitle ?: rawLabel
@@ -455,9 +467,13 @@ fun TileCard(
                     formattedLabel.length > 13 -> (baseSize.value - 0.75f).sp
                     else -> baseSize
                 }
-                Column(modifier = Modifier.fillMaxWidth()) {
+                if (isPrimaryTile || isEditing || isNetworkTile) Column(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         text = formattedLabel,
+                        modifier = if (showNetworkName) {
+                            Modifier.fillMaxWidth().basicMarquee(iterations = Int.MAX_VALUE)
+                        } else Modifier,
+                        textAlign = if (isPrimaryTile || isEditing) null else TextAlign.Center,
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontWeight = if (theme is ShadeTheme.Nothing) FontWeight.SemiBold else FontWeight.Medium,
                             fontSize = titleFontSize,
@@ -466,11 +482,11 @@ fun TileCard(
                             letterSpacing = if (theme is ShadeTheme.Nothing) 0.8.sp else 0.sp,
                         ),
                         color = contentColor,
-                        maxLines = if (tileSize == TileSize.COMPACT || formattedSubtitle != null) 1 else 2,
-                        overflow = TextOverflow.Ellipsis,
-                        softWrap = true,
+                        maxLines = if (showNetworkName || tileSize == TileSize.COMPACT || formattedSubtitle != null) 1 else 2,
+                        overflow = if (showNetworkName) TextOverflow.Clip else TextOverflow.Ellipsis,
+                        softWrap = !showNetworkName,
                     )
-                    if (formattedSubtitle != null && tileSize != TileSize.COMPACT && !isEditing) {
+                    if (formattedSubtitle != null && tileSize != TileSize.COMPACT && !isEditing && isPrimaryTile) {
                         Text(
                             text = formattedSubtitle,
                             style = MaterialTheme.typography.labelSmall.copy(

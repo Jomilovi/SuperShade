@@ -5,6 +5,8 @@ import android.os.Build
 import androidx.compose.ui.platform.LocalContext
 import com.supershade.haptics.LocalSuperHaptics
 import com.supershade.haptics.SuperHaptics
+import com.supershade.ui.shade.mi.MiControlPanel
+import com.supershade.ui.shade.mi.MiHeader
 import com.supershade.ui.shade.pixel.PixelHeader
 import com.supershade.ui.shade.pixel.PixelQuickSettingsGrid
 import com.supershade.ui.shade.pixel.PixelBrightnessSlider
@@ -84,7 +86,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.supershade.i18n.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
@@ -94,6 +96,8 @@ import com.supershade.ui.theme.LocalBackdropTheme
 import com.supershade.ui.theme.LocalCardBorderWidth
 import com.supershade.ui.theme.LocalShadeShapeScheme
 import com.supershade.ui.theme.LocalShadeTheme
+import com.supershade.ui.theme.LocalShadeColorCustomization
+import com.supershade.ui.theme.LocalNotificationTextScale
 import com.supershade.ui.theme.ShadeShapeScheme
 import com.supershade.ui.theme.getCardBorder
 import com.supershade.viewmodel.ShadePanel
@@ -103,6 +107,8 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -148,12 +154,19 @@ fun ShadeRoot(
         }
     }
 
-    val isAmoled = state.darkThemeMode == com.supershade.ui.theme.DarkThemeMode.AMOLED
+    LaunchedEffect(state.isOpen) {
+        if (state.isOpen) viewModel.refreshQuickSettingsTiles()
+    }
+
+    val pureBlack = com.supershade.extras.UiExtras.pureBlack
+    val swipeUpClose = com.supershade.extras.UiExtras.swipeUpClose
+    val darkThemeMode = if (pureBlack) com.supershade.ui.theme.DarkThemeMode.AMOLED else state.darkThemeMode
+    val isAmoled = darkThemeMode == com.supershade.ui.theme.DarkThemeMode.AMOLED
     val themeWrapper: @Composable (@Composable () -> Unit) -> Unit = when (state.theme) {
         ShadeTheme.Pixel -> { content ->
             PixelShadeTheme(
                 isAmoled = isAmoled,
-                darkThemeMode = state.darkThemeMode,
+                darkThemeMode = darkThemeMode,
                 accentColor = state.accentColor,
                 monetBlendStrength = state.monetAccentStrength,
                 content = content,
@@ -162,7 +175,7 @@ fun ShadeRoot(
         ShadeTheme.PureMaterial -> { content ->
             PureMaterialShadeTheme(
                 isAmoled = isAmoled,
-                darkThemeMode = state.darkThemeMode,
+                darkThemeMode = darkThemeMode,
                 accentColor = state.accentColor,
                 monetBlendStrength = state.monetAccentStrength,
                 content = content,
@@ -171,7 +184,7 @@ fun ShadeRoot(
         ShadeTheme.Nothing -> { content ->
             NothingShadeTheme(
                 isAmoled = isAmoled,
-                darkThemeMode = state.darkThemeMode,
+                darkThemeMode = darkThemeMode,
                 accentColor = state.accentColor,
                 monetBlendStrength = state.monetAccentStrength,
                 content = content,
@@ -180,7 +193,7 @@ fun ShadeRoot(
         ShadeTheme.Cyberpunk -> { content ->
             CyberpunkShadeTheme(
                 isAmoled = isAmoled,
-                darkThemeMode = state.darkThemeMode,
+                darkThemeMode = darkThemeMode,
                 accentColor = state.accentColor,
                 monetBlendStrength = state.monetAccentStrength,
                 content = content,
@@ -189,7 +202,7 @@ fun ShadeRoot(
         else -> { content ->
             OneUiShadeTheme(
                 isAmoled = isAmoled,
-                darkThemeMode = state.darkThemeMode,
+                darkThemeMode = darkThemeMode,
                 accentColor = state.accentColor,
                 monetBlendStrength = state.monetAccentStrength,
                 content = content,
@@ -269,14 +282,17 @@ fun ShadeRoot(
 
     val isTogether = state.splitGestureMode.isTogether
     val activePanel = state.activePanel
+    val togetherScroll = rememberScrollState()
+    val quickSettingsScroll = rememberScrollState()
+    val latestHasNotifications by rememberUpdatedState(state.visibleNotifications.isNotEmpty())
 
-    val nestedScrollConnection = remember(isTogether, isQsExpanded, activePanel, isEditingTiles) {
+    val nestedScrollConnection = remember(isTogether, isQsExpanded, activePanel, isEditingTiles, swipeUpClose) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 if (isEditingTiles) return Offset.Zero
                 val dy = available.y
                 // Swiping UP in Together mode while Quick Settings is expanded:
-                if (dy < -12f && isTogether && isQsExpanded) {
+                if (dy < -12f && isTogether && isQsExpanded && !swipeUpClose) {
                     haptics.sheetDetent()
                     viewModel.setQsExpanded(false)
                     return Offset(0f, dy)
@@ -287,6 +303,11 @@ fun ShadeRoot(
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
                 if (isEditingTiles) return Offset.Zero
                 val dy = available.y
+                // La lista ya no puede subir más: el resto del gesto arrastra el panel.
+                if (swipeUpClose && source == NestedScrollSource.UserInput && dy < 0f) {
+                    coroutineScope.launch { dragOffset.snapTo((dragOffset.value + dy).coerceAtMost(0f)) }
+                    return Offset(0f, dy)
+                }
                 // Pulled down in Together mode: expand Quick Settings
                 if (dy > 20f && isTogether && !isQsExpanded) {
                     haptics.sheetDetent()
@@ -297,6 +318,14 @@ fun ShadeRoot(
             }
 
             override suspend fun onPreFling(available: Velocity): Velocity {
+                val pulled = -dragOffset.value
+                val flingUp = available.y < -velocityThresholdPxPerSec && pulled > 18f * density.density
+                if (swipeUpClose && !isEditingTiles && (pulled > dismissThresholdPx || flingUp)) {
+                    haptics.sheetDetent()
+                    dragOffset.animateTo(-screenHeightPx, tween(180))
+                    onDismiss()
+                    return available
+                }
                 return Velocity.Zero
             }
 
@@ -344,6 +373,8 @@ fun ShadeRoot(
         LocalCardBorderWidth provides state.cardBorderWidth,
         LocalShadeShapeScheme provides shapeScheme,
         LocalBackdropTheme provides backdropTheme,
+        LocalShadeColorCustomization provides state.shadeColors,
+        LocalNotificationTextScale provides state.notificationTextSize.scale,
     ) {
         themeWrapper {
             Box(modifier = Modifier.fillMaxSize()) {
@@ -385,10 +416,11 @@ fun ShadeRoot(
                     exit  = slideOutVertically(spring(dampingRatio = 0.85f, stiffness = 460f)) { -it } + fadeOut(tween(160)),
                 ) {
                     val glassBackdrop = when {
+                        pureBlack -> Color(0xFF000000)
                         opacity >= 0.99f -> {
                             if (isAmoled) Color(0xFF000000) else MaterialTheme.colorScheme.surface
                         }
-                        isAmoled -> Color(0xFF05070A).copy(alpha = opacity)
+                        isAmoled -> Color.Black
                         else -> MaterialTheme.colorScheme.surface.copy(alpha = opacity)
                     }
                     val isTogether = state.splitGestureMode.isTogether
@@ -405,7 +437,7 @@ fun ShadeRoot(
                                 transformOrigin = TransformOrigin(0.5f, 0f)
                             }
                             .background(glassBackdrop)
-                            .pointerInput(isQsExpanded, isEditingTiles, isTogether, state.activePanel, state.visibleNotifications.size) {
+                            .pointerInput(isQsExpanded, isEditingTiles, isTogether, state.activePanel, swipeUpClose) {
                                 if (isEditingTiles) return@pointerInput
                                 val px = this.density
                                 val edgeZonePx = (28f * px).toInt()
@@ -420,15 +452,37 @@ fun ShadeRoot(
                                     if (System.currentTimeMillis() - openTimeMs < 400L) {
                                         return@awaitEachGesture
                                     }
+                                    // Sin nada que desplazar (p. ej. sin notificaciones) el panel atiende el
+                                    // gesto antes que sus hijos, para que no quede atascado a medio cerrar.
+                                    val nothingToScroll = when {
+                                        isTogether -> togetherScroll.maxValue == 0
+                                        state.activePanel == ShadePanel.NOTIFICATIONS -> !latestHasNotifications
+                                        else -> quickSettingsScroll.maxValue == 0
+                                    }
+                                    if (swipeUpClose && nothingToScroll) {
+                                        trackSwipeUpToClose(
+                                            down = down,
+                                            offset = dragOffset,
+                                            scope = coroutineScope,
+                                            closeDistancePx = dismissThresholdPx,
+                                            flingVelocityPx = velocityThresholdPxPerSec,
+                                            screenHeightPx = screenHeightPx,
+                                            onThreshold = { haptics.sheetDetent() },
+                                            onClose = onDismiss,
+                                        )
+                                        return@awaitEachGesture
+                                    }
+
                                     var consumed = false
-                                    var lastY = down.position.y
+                                    var fingerDy = 0f
                                     var totalDy = 0f
                                     var hasFiredDismissThresholdHaptic = false
+                                    var childScrolled = false
                                     val tracker = VelocityTracker()
                                     tracker.addPosition(down.uptimeMillis, down.position)
 
                                     val isTouchInHomeBarZone = down.position.y >= (size.height - bottomHomeZonePx)
-                                    val hasNotifications = state.visibleNotifications.isNotEmpty()
+                                    val hasNotifications = latestHasNotifications
                                     // Touch is over scrollable feed only if outside top header and bottom home bar zone
                                     val isTouchOverScrollableFeed = !isTouchInHomeBarZone &&
                                                                     down.position.y >= headerZonePx &&
@@ -438,12 +492,12 @@ fun ShadeRoot(
                                     while (true) {
                                         val event = awaitPointerEvent()
                                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                        tracker.addPosition(change.uptimeMillis, change.position)
+                                        val deltaY = change.positionChangeIgnoreConsumed().y
+                                        fingerDy += deltaY
+                                        tracker.addPosition(change.uptimeMillis, Offset(change.position.x, down.position.y + fingerDy))
 
                                         val dx = change.position.x - down.position.x
-                                        val dy = change.position.y - down.position.y
-                                        val deltaY = change.position.y - lastY
-                                        lastY = change.position.y
+                                        val dy = fingerDy
 
                                         // Side edge inward swipe (AOSP / One UI predictive back navigation)
                                         // Strictly requires dominant horizontal swipe to prevent accidental trigger while scrolling
@@ -469,7 +523,13 @@ fun ShadeRoot(
 
                                         // Vertical dismiss drag tracking:
                                         // Active when touch started in bottom home zone, header zone, or empty state
-                                        if (!isTouchOverScrollableFeed) {
+                                        if (swipeUpClose && change.isConsumed && !consumed) childScrolled = true
+                                        if (childScrolled) {
+                                            if (!change.pressed) {
+                                                coroutineScope.launch { settlePanelIfStuck(dragOffset) { viewModel.state.value.isOpen } }
+                                                break
+                                            }
+                                        } else if (!isTouchOverScrollableFeed) {
                                             val isDominantVertical = isTouchInHomeBarZone || kotlin.math.abs(dy) > kotlin.math.abs(dx) * slopeMin
                                             if (isDominantVertical && (dy < -4f || dy > 4f || dragOffset.value != 0f)) {
                                                 totalDy = dy
@@ -509,7 +569,7 @@ fun ShadeRoot(
                                                 if (isFlingUp || isPulledPastThreshold) {
                                                     consumed = true
                                                     change.consume()
-                                                    if (!isTouchInHomeBarZone && isTogether && isQsExpanded && velocity > -1600f * px && dragOffset.value > -screenHeightPx * 0.35f) {
+                                                    if (!swipeUpClose && !isTouchInHomeBarZone && isTogether && isQsExpanded && velocity > -1600f * px && dragOffset.value > -screenHeightPx * 0.35f) {
                                                         haptics.sheetDetent()
                                                         coroutineScope.launch {
                                                             viewModel.setQsExpanded(false)
@@ -591,8 +651,17 @@ fun ShadeRoot(
                                 }
                             }
 
-                            if (state.theme == ShadeTheme.Pixel) {
+                            val miHeaderVisible = com.supershade.extras.UiExtras.miStyle &&
+                                (isTogether || pagerState.currentPage == 1)
+                            if (miHeaderVisible) {
+                                MiHeader(
+                                    batteryPct = state.statusBar.batteryPct,
+                                    isEditing = isEditingTiles,
+                                    onOpenEdit = onOpenEditAction,
+                                )
+                            } else if (state.theme == ShadeTheme.Pixel) {
                                 PixelHeader(
+                                    showEdit = isEditingTiles || isTogether || pagerState.currentPage == 1,
                                     statusBar = state.statusBar,
                                     isEditing = isEditingTiles,
                                     onOpenPowerMenu = { showPowerMenu = true },
@@ -611,6 +680,7 @@ fun ShadeRoot(
                                 )
                             } else {
                                 StatusBarRow(
+                                    showEdit = isEditingTiles || isTogether || pagerState.currentPage == 1,
                                     statusBar = state.statusBar,
                                     isEditing = isEditingTiles,
                                     onOpenPowerMenu = { showPowerMenu = true },
@@ -642,22 +712,46 @@ fun ShadeRoot(
                                     .weight(1f)
                                     .fillMaxWidth()
                                     .nestedScroll(nestedScrollConnection)
-                                    .verticalScroll(rememberScrollState(), enabled = !isEditingTiles),
+                                    .verticalScroll(togetherScroll, enabled = !isEditingTiles),
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
-                                if (state.theme == ShadeTheme.Pixel) {
+                                if (com.supershade.extras.UiExtras.miStyle && !isEditingTiles) {
+                                    MiControlPanel(
+                                        tiles = state.tiles,
+                                        brightness = state.brightness,
+                                        onBrightnessChange = { viewModel.setBrightness(it) },
+                                        onTileClick = handleTileClick,
+                                        onTileLongClick = { viewModel.openTileDetail(it) },
+                                    )
+                                    VolumeSlider(
+                                        compact = false,
+                                        onOpenVolumeMixer = { viewModel.openSoundModeDetail() },
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+                                    )
+                                    state.media?.let { media ->
+                                        MediaCard(
+                                            media = media,
+                                            onPlayPause = { viewModel.mediaPlayPause() },
+                                            onSkipNext = { viewModel.mediaSkipNext() },
+                                            onSkipPrevious = { viewModel.mediaSkipPrevious() },
+                                            onSeek = { viewModel.mediaSeek(it) },
+                                            mediaCollapsed = mediaCollapsed,
+                                            onToggleCollapse = { mediaCollapsed = !mediaCollapsed },
+                                        )
+                                    }
+                                } else if (state.theme == ShadeTheme.Pixel) {
                                     // ── Pixel Material Expressive Layout in Together Mode ──
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .draggable(
                                                 orientation = Orientation.Vertical,
-                                                enabled = !isEditingTiles,
+                                                enabled = !isEditingTiles && (!swipeUpClose || !isQsExpanded),
                                                 state = rememberDraggableState { delta ->
                                                     if (delta > 10f && !isQsExpanded) {
                                                         haptics.sheetDetent()
                                                         viewModel.setQsExpanded(true)
-                                                    } else if (delta < -10f && isQsExpanded) {
+                                                    } else if (delta < -10f && isQsExpanded && !swipeUpClose) {
                                                         haptics.sheetDetent()
                                                         viewModel.setQsExpanded(false)
                                                     }
@@ -704,12 +798,12 @@ fun ShadeRoot(
                                             .fillMaxWidth()
                                             .draggable(
                                                 orientation = Orientation.Vertical,
-                                                enabled = !isEditingTiles,
+                                                enabled = !isEditingTiles && (!swipeUpClose || !isQsExpanded),
                                                 state = rememberDraggableState { delta ->
                                                     if (delta > 10f && !isQsExpanded) {
                                                         haptics.sheetDetent()
                                                         viewModel.setQsExpanded(true)
-                                                    } else if (delta < -10f && isQsExpanded) {
+                                                    } else if (delta < -10f && isQsExpanded && !swipeUpClose) {
                                                         haptics.sheetDetent()
                                                         viewModel.setQsExpanded(false)
                                                     }
@@ -839,6 +933,7 @@ fun ShadeRoot(
                                     },
                                     label = "togetherCategoryTransition",
                                 ) { _ ->
+                                    CompositionLocalProvider(LocalFeedCanScrollUp provides { togetherScroll.value > 0 }) {
                                     TogetherNotificationFeed(
                                         notifications = state.visibleNotifications,
                                         onDismiss = { viewModel.dismissNotification(it) },
@@ -855,6 +950,7 @@ fun ShadeRoot(
                                         compact = state.isNotificationCompact,
                                         onReply = { note, _ -> viewModel.recordReply(note) },
                                     )
+                                    }
                                 }
                             }
                         } else {
@@ -967,10 +1063,34 @@ fun ShadeRoot(
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .nestedScroll(nestedScrollConnection)
-                                        .verticalScroll(rememberScrollState()),
+                                        .verticalScroll(quickSettingsScroll),
                                     verticalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
-                                    if (state.theme == ShadeTheme.Pixel) {
+                                    if (com.supershade.extras.UiExtras.miStyle && !isEditingTiles) {
+                                        MiControlPanel(
+                                            tiles = state.tiles,
+                                            brightness = state.brightness,
+                                            onBrightnessChange = { viewModel.setBrightness(it) },
+                                            onTileClick = handleTileClick,
+                                            onTileLongClick = { viewModel.openTileDetail(it) },
+                                        )
+                                        VolumeSlider(
+                                            compact = false,
+                                            onOpenVolumeMixer = { viewModel.openSoundModeDetail() },
+                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+                                        )
+                                        state.media?.let { media ->
+                                            MediaCard(
+                                                media = media,
+                                                onPlayPause = { viewModel.mediaPlayPause() },
+                                                onSkipNext = { viewModel.mediaSkipNext() },
+                                                onSkipPrevious = { viewModel.mediaSkipPrevious() },
+                                                onSeek = { viewModel.mediaSeek(it) },
+                                                mediaCollapsed = mediaCollapsed,
+                                                onToggleCollapse = { mediaCollapsed = !mediaCollapsed },
+                                            )
+                                        }
+                                    } else if (state.theme == ShadeTheme.Pixel) {
                                         PixelQuickSettingsGrid(
                                             tiles = state.tiles,
                                             tileShape = state.tileShape,

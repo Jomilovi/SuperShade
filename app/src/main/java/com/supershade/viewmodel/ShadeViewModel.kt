@@ -158,14 +158,10 @@ class ShadeViewModel(
                     packageName = voiceNote.packageName,
                     isRecording = true,
                     customPlayPauseAction = {
-                        try {
-                            playPauseAction?.pendingIntent?.send()
-                        } catch (_: Exception) {}
+                        com.supershade.util.PendingIntents.send(playPauseAction?.pendingIntent, what = "recorder play/pause")
                     },
                     customStopAction = {
-                        try {
-                            stopAction?.pendingIntent?.send()
-                        } catch (_: Exception) {}
+                        com.supershade.util.PendingIntents.send(stopAction?.pendingIntent, what = "recorder stop")
                     },
                 )
             } else {
@@ -188,6 +184,10 @@ class ShadeViewModel(
 
         settings.accentColor
             .onEach { a -> _state.update { it.copy(accentColor = a) } }
+            .launchIn(viewModelScope)
+
+        settings.shadeColorCustomization
+            .onEach { colors -> _state.update { it.copy(shadeColors = colors) } }
             .launchIn(viewModelScope)
 
         settings.tileShape
@@ -232,6 +232,10 @@ class ShadeViewModel(
 
         settings.notificationDensity
             .onEach { density -> _state.update { it.copy(notificationDensity = density) } }
+            .launchIn(viewModelScope)
+
+        settings.notificationTextSize
+            .onEach { size -> _state.update { it.copy(notificationTextSize = size) } }
             .launchIn(viewModelScope)
 
         settings.deviceControlMode
@@ -354,7 +358,14 @@ class ShadeViewModel(
     }
 
     fun toggleTile(tile: TileDefinition) {
-        viewModelScope.launch { tileToggler.toggle(tile) }
+        viewModelScope.launch {
+            if (canonicalTileId(tile.id) == "hotspot") {
+                // Si hay que usar los ajustes del sistema, se cierra el panel para que se vean.
+                if (!tileToggler.toggleHotspot(tile)) close()
+            } else {
+                tileToggler.toggle(tile)
+            }
+        }
     }
 
     fun moveTile(fromIndex: Int, toIndex: Int) {
@@ -364,7 +375,7 @@ class ShadeViewModel(
             currentTiles.add(toIndex, moved)
             _state.update { it.copy(tiles = currentTiles) }
             viewModelScope.launch {
-                settings.setEnabledTiles(currentTiles.map { it.id })
+                settings.setEnabledTiles(currentTiles.map { canonicalTileId(it.id) })
             }
         }
     }
@@ -439,12 +450,17 @@ class ShadeViewModel(
             id.contains("wifi") || id.contains("internet") -> {
                 val cm = context.getSystemService(ConnectivityManager::class.java)
                 val info = context.connectedWifiInfo()
+                val wifiConnected = try {
+                    val activeNetwork = cm?.activeNetwork
+                    activeNetwork != null && cm.getNetworkCapabilities(activeNetwork)
+                        ?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true
+                } catch (_: Exception) { false }
                 val ssid = if (tile.isActive) {
                     context.connectedWifiSsid()
                         ?: context.wifiNetworkNameAccessHint()
-                        ?: "Connected Wi-Fi"
+                        ?: if (wifiConnected) "Conectado" else "Sin conexión"
                 } else {
-                    "Wi-Fi Disconnected"
+                    "Wi-Fi apagado"
                 }
 
                 val freq = info?.frequency ?: 0
@@ -760,9 +776,7 @@ class ShadeViewModel(
 
     fun launchNotification(notification: com.supershade.domain.notification.model.ShadeNotification) {
         notificationRepo.recordLaunch(notification)
-        try {
-            notification.contentIntent?.send()
-        } catch (_: Exception) {}
+        com.supershade.util.PendingIntents.openNotification(context, notification.contentIntent, notification.packageName)
         close()
     }
 

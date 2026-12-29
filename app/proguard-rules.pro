@@ -37,3 +37,8 @@
 
 # Keep all Koin module declarations
 -keep class com.supershade.di.** { *; }
+
+# Shizuku crea el servicio por reflexión: conservar clases y constructores.
+-keep class com.supershade.shizuku.** { *; }
+# Sin ofuscar, para que los errores del registro sigan siendo legibles.
+-dontobfuscate

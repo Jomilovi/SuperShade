@@ -23,6 +23,8 @@ data class DismissedNotificationRecord(
     val category: ShadeCategory = ShadeCategory.All,
     val isClearable: Boolean = true,
     val channelId: String? = null,
+    /** NotificationListenerService.REASON_* code, or 0 when unknown. */
+    val removalReason: Int = 0,
 )
 
 data class SnoozeRecord(
@@ -116,7 +118,7 @@ class NotificationRepository(
     var snoozer: ((String, Long) -> Unit)? = null
 
     // key → timestamp when snooze expires; in-memory only, reset on service restart
-    private val snoozedUntil = mutableMapOf<String, Long>()
+    private val snoozedUntil = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
     private fun sortNotifications(list: List<ShadeNotification>): List<ShadeNotification> {
         val pinned = _pinnedKeys.value
@@ -255,7 +257,7 @@ class NotificationRepository(
         }
     }
 
-    fun onNotificationRemoved(key: String) {
+    fun onNotificationRemoved(key: String, reason: Int = 0) {
         pendingUserDismissals.remove(key)
         activeSbns.remove(key)
         if (_voiceRecorderNotification.value?.key == key) {
@@ -275,6 +277,7 @@ class NotificationRepository(
                 category = removed.category,
                 isClearable = removed.isClearable,
                 channelId = removed.channelId,
+                removalReason = reason,
             )
             _dismissedHistory.update { current ->
                 (listOf(record) + current.filter { it.key != key }).take(60)

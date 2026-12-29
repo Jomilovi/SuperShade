@@ -72,7 +72,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.material3.Text
+import com.supershade.i18n.Text
+import com.supershade.extras.UiExtras
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -93,12 +96,14 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Density
 import com.supershade.ui.shade.AudioOutputChip
 import com.supershade.ui.theme.ChamferedCornerShape
 import androidx.compose.ui.unit.dp
@@ -122,6 +127,8 @@ import com.supershade.settings.ShadeSettings
 import com.supershade.ui.theme.CyberpunkShadeTheme
 import com.supershade.ui.theme.DarkThemeMode
 import com.supershade.ui.theme.LocalShadeTheme
+import com.supershade.ui.theme.LocalShadeColorCustomization
+import com.supershade.ui.theme.ShadeColorCustomization
 import com.supershade.ui.theme.NothingShadeTheme
 import com.supershade.ui.theme.OneUiShadeTheme
 import com.supershade.ui.theme.PixelShadeTheme
@@ -184,8 +191,54 @@ class HeadsUpOverlay(
     /**
      * Displays a peek card for [notification].
      */
-    fun show(notification: ShadeNotification, autoDismissMs: Long = 4_500L) {
-        handler.post {
+    fun show(notification: ShadeNotification) {
+        if (!UiExtras.headsUpEnabled) return
+        if (UiExtras.headsUpHideFullscreen && probeView == null) {
+            // Primera vez: la sonda necesita un instante para recibir el estado de las barras.
+            handler.post {
+                attachProbe()
+                handler.postDelayed({ present(notification) }, 150L)
+            }
+        } else {
+            handler.post { present(notification) }
+        }
+    }
+
+    // Ventana invisible de 1 px que indica si la app visible ocultó la barra de estado.
+    private var probeView: android.view.View? = null
+
+    private fun attachProbe() {
+        if (probeView != null) return
+        val probeParams = WindowManager.LayoutParams(
+            1, 1,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            alpha = 0f
+        }
+        val view = android.view.View(context)
+        try {
+            wm.addView(view, probeParams)
+            probeView = view
+        } catch (_: Exception) {}
+    }
+
+    private fun isFullscreen(): Boolean {
+        val view = probeView ?: return false
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            view.rootWindowInsets?.isVisible(android.view.WindowInsets.Type.statusBars()) == false
+        } else {
+            // Sin barra de estado, la sonda queda en el borde superior de la pantalla.
+            val location = IntArray(2)
+            view.getLocationOnScreen(location)
+            view.isAttachedToWindow && location[1] == 0
+        }
+    }
+
+    private fun present(notification: ShadeNotification) {
+            if (UiExtras.headsUpHideFullscreen && isFullscreen()) return
             dismissCurrent()
             val owner = HeadsUpLifecycleOwner()
             currentLifecycleOwner = owner
@@ -200,6 +253,12 @@ class HeadsUpOverlay(
                     }
                     val activeDarkMode by produceState(DarkThemeMode.SYSTEM) {
                         settings?.darkThemeMode?.collect { value = it }
+                    }
+                    val activeShadeColors by produceState(ShadeColorCustomization()) {
+                        settings?.shadeColorCustomization?.collect { value = it }
+                    }
+                    val activeHeadsUpTextSize by produceState(com.supershade.settings.HeadsUpTextSize.NORMAL) {
+                        settings?.headsUpTextSize?.collect { value = it }
                     }
 
                     val isAmoled = activeDarkMode == DarkThemeMode.AMOLED
@@ -230,16 +289,23 @@ class HeadsUpOverlay(
                     }
 
                     val superHaptics = remember { SuperHaptics(context) }
+                    val baseDensity = LocalDensity.current
+                    val headsUpDensity = Density(
+                        density = baseDensity.density,
+                        fontScale = baseDensity.fontScale * activeHeadsUpTextSize.scale,
+                    )
                     CompositionLocalProvider(
                         LocalShadeTheme provides activeTheme,
+                        LocalShadeColorCustomization provides activeShadeColors,
                         LocalSuperHaptics provides superHaptics,
+                        LocalDensity provides headsUpDensity,
                     ) {
                         themeWrapper {
                             HeadsUpCard(
                                 notification = notification,
                                 isAmoled = isAmoled,
                                 onTap = {
-                                    try { notification.contentIntent?.send() } catch (_: Exception) {}
+                                    com.supershade.util.PendingIntents.openNotification(context, notification.contentIntent, notification.packageName)
                                     handler.post { dismissCurrent() }
                                 },
                                 onHide = {
@@ -269,15 +335,14 @@ class HeadsUpOverlay(
                 owner.destroy()
                 currentView = null
                 currentLifecycleOwner = null
-                return@post
+                return
             }
 
             val token = Any()
             currentDismissToken = token
             handler.postDelayed({
                 if (currentDismissToken === token) dismissCurrent()
-            }, autoDismissMs)
-        }
+            }, UiExtras.headsUpSeconds * 1_000L)
     }
 
     /**
@@ -305,6 +370,9 @@ class HeadsUpOverlay(
                     }
                     val activeDarkMode by produceState(DarkThemeMode.SYSTEM) {
                         settings?.darkThemeMode?.collect { value = it }
+                    }
+                    val activeShadeColors by produceState(ShadeColorCustomization()) {
+                        settings?.shadeColorCustomization?.collect { value = it }
                     }
 
                     val isAmoled = activeDarkMode == DarkThemeMode.AMOLED
@@ -337,6 +405,7 @@ class HeadsUpOverlay(
                     val superHaptics = remember { SuperHaptics(context) }
                     CompositionLocalProvider(
                         LocalShadeTheme provides activeTheme,
+                        LocalShadeColorCustomization provides activeShadeColors,
                         LocalSuperHaptics provides superHaptics,
                     ) {
                         themeWrapper {
@@ -379,6 +448,8 @@ class HeadsUpOverlay(
     fun destroy() {
         handler.removeCallbacksAndMessages(null)
         dismissCurrent()
+        probeView?.let { try { wm.removeView(it) } catch (_: Exception) {} }
+        probeView = null
     }
 
     private fun dismissCurrent() {
@@ -475,28 +546,77 @@ class HeadsUpOverlay(
                 else -> getCardBorder(alpha = 0.35f)
             }
             val cardBg = when {
-                isAmoled -> Color(0xF005070A)
+                isAmoled -> Color.Black
+                LocalShadeColorCustomization.current.notificationBackground != null -> LocalShadeColorCustomization.current.notificationBackground!!
                 theme is ShadeTheme.Cyberpunk -> Color(0xEB060A14)
                 theme is ShadeTheme.Nothing -> Color(0xEB0A0B0E)
                 else -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.84f)
+            }
+            val showChip = !UiExtras.headsUpNoChip
+            val chipColor by produceState(Color.Unspecified, notification.color, appIcon) {
+                value = if (notification.color != 0) {
+                    Color(notification.color).copy(alpha = 1f)
+                } else {
+                    val icon = appIcon
+                    if (icon == null) Color.Unspecified else withContext(Dispatchers.Default) {
+                        val palette = androidx.palette.graphics.Palette.from(icon.asAndroidBitmap()).generate()
+                        Color(palette.getVibrantColor(palette.getDominantColor(0xFF3D7BFF.toInt())))
+                    }
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .displayCutoutPadding()
+                    .statusBarsPadding()
+                    .offset { IntOffset(offsetX.value.roundToInt(), offsetY.value.roundToInt()) }
+                    .graphicsLayer {
+                        val maxDelta = max(abs(offsetX.value) / (dismissThresholdPx * 1.5f), abs(offsetY.value) / (hideThresholdPx * 2f))
+                        alpha = (1f - maxDelta).coerceIn(0f, 1f)
+                    },
+            ) {
+            if (showChip) {
+                val colorized = UiExtras.headsUpColorChip && chipColor != Color.Unspecified
+                val background = if (colorized) chipColor else if (isAmoled || UiExtras.pureBlack) Color.Black else MaterialTheme.colorScheme.surfaceContainerHigh
+                val content = if (colorized) {
+                    if (background.luminance() > 0.45f) Color.Black else Color.White
+                } else if (isAmoled || UiExtras.pureBlack) Color.White else MaterialTheme.colorScheme.onSurface
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = background,
+                    contentColor = content,
+                    border = if (colorized) null else BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+                    modifier = Modifier.padding(start = 20.dp, top = 4.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        appIcon?.let {
+                            Image(bitmap = it, contentDescription = null, modifier = Modifier.size(14.dp).clip(RoundedCornerShape(4.dp)))
+                        }
+                        androidx.compose.material3.Text(
+                            text = appName,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
             Card(
                 shape = cardShape,
                 colors = CardDefaults.cardColors(
                     containerColor = cardBg,
+                    contentColor = LocalShadeColorCustomization.current.notificationText ?: MaterialTheme.colorScheme.onSurface,
                 ),
                 border = cardBorder,
                 elevation = CardDefaults.cardElevation(defaultElevation = 10.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .displayCutoutPadding()
-                    .statusBarsPadding()
                     .padding(horizontal = 12.dp, vertical = 6.dp)
-                    .offset { IntOffset(offsetX.value.roundToInt(), offsetY.value.roundToInt()) }
-                    .graphicsLayer {
-                        val maxDelta = max(abs(offsetX.value) / (dismissThresholdPx * 1.5f), abs(offsetY.value) / (hideThresholdPx * 2f))
-                        alpha = (1f - maxDelta).coerceIn(0f, 1f)
-                    }
                     .pointerInput(Unit) {
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
@@ -605,7 +725,7 @@ class HeadsUpOverlay(
                                 Text(
                                     text = "$appName Settings",
                                     style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                    color = LocalShadeColorCustomization.current.notificationText ?: MaterialTheme.colorScheme.onSurface,
                                     fontWeight = FontWeight.SemiBold,
                                 )
                             }
@@ -625,7 +745,7 @@ class HeadsUpOverlay(
                             Text(
                                 text = "Channel: ${notification.channelId}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                color = (LocalShadeColorCustomization.current.notificationText ?: MaterialTheme.colorScheme.onSurfaceVariant).copy(alpha = 0.7f),
                             )
                         }
 
@@ -696,7 +816,7 @@ class HeadsUpOverlay(
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(16.dp),
                             )
-                            Text("Snooze:", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Snooze:", style = MaterialTheme.typography.labelSmall, color = LocalShadeColorCustomization.current.notificationText ?: MaterialTheme.colorScheme.onSurfaceVariant)
                             listOf(
                                 "15m" to 15 * 60 * 1000L,
                                 "1h" to 60 * 60 * 1000L,
@@ -740,7 +860,7 @@ class HeadsUpOverlay(
                                     is ShadeTheme.Nothing -> RoundedCornerShape(6.dp)
                                     else -> RoundedCornerShape(headerIconCorner)
                                 }
-                                if (headerIcon != null) {
+                                if (headerIcon != null && (!showChip || largeIcon != null)) {
                                     Image(
                                         bitmap = headerIcon,
                                         contentDescription = null,
@@ -749,13 +869,13 @@ class HeadsUpOverlay(
                                             .clip(headerIconShape),
                                     )
                                 }
-                                Text(
+                                if (!showChip) Text(
                                     text = if (theme is ShadeTheme.Nothing) appName.uppercase() else appName,
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         fontFamily = if (theme is ShadeTheme.Cyberpunk) FontFamily.Monospace else FontFamily.Default,
                                         letterSpacing = if (theme is ShadeTheme.Nothing) 0.5.sp else 0.sp,
                                     ),
-                                    color = if (theme is ShadeTheme.Cyberpunk) Color(0xFF00F0FF) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = LocalShadeColorCustomization.current.notificationText ?: if (theme is ShadeTheme.Cyberpunk) Color(0xFF00F0FF) else MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     fontWeight = FontWeight.Medium,
@@ -766,20 +886,20 @@ class HeadsUpOverlay(
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontFamily = if (theme is ShadeTheme.Cyberpunk) FontFamily.Monospace else FontFamily.Default,
                                 ),
-                                color = if (theme is ShadeTheme.Cyberpunk) Color(0xFFFF007F).copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                    color = (LocalShadeColorCustomization.current.notificationText ?: if (theme is ShadeTheme.Cyberpunk) Color(0xFFFF007F) else MaterialTheme.colorScheme.onSurfaceVariant).copy(alpha = 0.8f),
                             )
                         }
 
                         // Title
                         if (notification.title.isNotBlank()) {
-                            Text(
+                            androidx.compose.material3.Text(
                                 text = notification.title,
                                 style = MaterialTheme.typography.titleSmall.copy(
                                     fontWeight = FontWeight.SemiBold,
                                     fontFamily = if (theme is ShadeTheme.Cyberpunk) FontFamily.Monospace else FontFamily.Default,
                                     lineHeight = 18.sp,
                                 ),
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = LocalShadeColorCustomization.current.notificationText ?: MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -787,13 +907,13 @@ class HeadsUpOverlay(
 
                         // Body text
                         if (notification.text.isNotBlank()) {
-                            Text(
+                            androidx.compose.material3.Text(
                                 text = notification.text,
                                 style = MaterialTheme.typography.bodySmall.copy(
                                     lineHeight = 16.sp,
                                     fontFamily = if (theme is ShadeTheme.Cyberpunk) FontFamily.Monospace else FontFamily.Default,
                                 ),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = LocalShadeColorCustomization.current.notificationText ?: MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 3,
                                 overflow = TextOverflow.Ellipsis,
                                 softWrap = true,
@@ -819,39 +939,27 @@ class HeadsUpOverlay(
                                     else -> null
                                 }
                                 notification.actions.take(3).forEach { action ->
-                                    val actionFontSize = if (action.label.length > 11) 10.sp else 11.sp
-                                    OutlinedButton(
+                                    com.supershade.extras.NotificationActionButton(
+                                        label = if (theme is ShadeTheme.Nothing) action.label.uppercase() else action.label,
                                         onClick = {
                                             haptics.tileToggleOn()
                                             onPauseAutoDismiss()
                                             if (action.replyInput != null) {
                                                 replyingAction = action
                                             } else {
-                                                try { action.pendingIntent?.send() } catch (_: Exception) {}
+                                                com.supershade.util.PendingIntents.send(action.pendingIntent, what = "heads-up action")
                                                 onHide()
                                             }
                                         },
+                                        shape = actionShape,
+                                        background = Color.Transparent,
+                                        textColor = if (theme is ShadeTheme.Cyberpunk) Color(0xFF00F0FF) else MaterialTheme.colorScheme.primary,
+                                        border = actionBorder,
+                                        fontFamily = if (theme is ShadeTheme.Cyberpunk) FontFamily.Monospace else FontFamily.Default,
                                         modifier = Modifier
                                             .weight(1f)
                                             .height(36.dp),
-                                        shape = actionShape,
-                                        border = actionBorder,
-                                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                    ) {
-                                        Text(
-                                            text = if (theme is ShadeTheme.Nothing) action.label.uppercase() else action.label,
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontSize = actionFontSize,
-                                                fontWeight = FontWeight.SemiBold,
-                                                fontFamily = if (theme is ShadeTheme.Cyberpunk) FontFamily.Monospace else FontFamily.Default,
-                                                letterSpacing = if (theme is ShadeTheme.Nothing) 0.5.sp else 0.sp,
-                                            ),
-                                            color = if (theme is ShadeTheme.Cyberpunk) Color(0xFF00F0FF) else MaterialTheme.colorScheme.primary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            softWrap = false,
-                                        )
-                                    }
+                                    )
                                 }
                             }
                         }
@@ -900,7 +1008,7 @@ class HeadsUpOverlay(
                                             arrayOf(ri), intent,
                                             Bundle().apply { putCharSequence(ri.resultKey, replyText) }
                                         )
-                                        try { action.pendingIntent?.send(ctx, 0, intent) } catch (_: Exception) {}
+                                        com.supershade.util.PendingIntents.send(action.pendingIntent, ctx, intent, what = "heads-up reply")
                                         onHide()
                                     },
                                     enabled = replyText.isNotBlank(),
@@ -920,6 +1028,7 @@ class HeadsUpOverlay(
                         }
                     }
                 }
+            }
             }
         }
     }
@@ -960,9 +1069,7 @@ class HeadsUpOverlay(
                 is ShadeTheme.Nothing -> BorderStroke(1.dp, Color.White.copy(alpha = 0.25f))
                 else -> getCardBorder(alpha = 0.35f)
             }
-            val cardBg = if (isAmoled) {
-                Color(0xF005070A)
-            } else when (theme) {
+            val cardBg = if (isAmoled) Color.Black else when (theme) {
                 is ShadeTheme.Cyberpunk -> Color(0xF0080C14)
                 is ShadeTheme.Nothing -> Color(0xF00A0C0E)
                 else -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.90f)
@@ -1073,7 +1180,7 @@ class HeadsUpOverlay(
                                             fontWeight = FontWeight.SemiBold,
                                             fontSize = 11.sp,
                                         ),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = LocalShadeColorCustomization.current.notificationText ?: MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
                                 else -> {}
@@ -1141,7 +1248,7 @@ class HeadsUpOverlay(
                                     fontFamily = if (theme is ShadeTheme.Cyberpunk) FontFamily.Monospace else null,
                                     letterSpacing = if (theme is ShadeTheme.Nothing) 0.8.sp else 0.sp,
                                 ),
-                                color = if (theme is ShadeTheme.Cyberpunk) Color(0xFF00F0FF) else MaterialTheme.colorScheme.onSurface,
+                                color = LocalShadeColorCustomization.current.notificationText ?: if (theme is ShadeTheme.Cyberpunk) Color(0xFF00F0FF) else MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -1157,7 +1264,7 @@ class HeadsUpOverlay(
                                         fontFamily = if (theme is ShadeTheme.Cyberpunk) FontFamily.Monospace else null,
                                         letterSpacing = if (theme is ShadeTheme.Nothing) 0.6.sp else 0.sp,
                                     ),
-                                    color = if (theme is ShadeTheme.Cyberpunk) Color(0xFFFF007F) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = LocalShadeColorCustomization.current.notificationText ?: if (theme is ShadeTheme.Cyberpunk) Color(0xFFFF007F) else MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -1283,7 +1390,7 @@ class HeadsUpOverlay(
                                         .fillMaxWidth()
                                         .height(4.dp)
                                         .clip(ChamferedCornerShape(2.dp))
-                                        .background(Color(0xFF141F30)),
+                                        .background(if (isAmoled) Color.Black else Color(0xFF141F30)),
                                 ) {
                                     Box(
                                         modifier = Modifier

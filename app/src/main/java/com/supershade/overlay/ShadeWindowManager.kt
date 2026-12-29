@@ -28,6 +28,7 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.supershade.ui.theme.BackdropTheme
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import com.supershade.service.SuperShadeAccessibilityService
 import com.supershade.ui.shade.ShadeRoot
 import com.supershade.viewmodel.ShadeViewModel
 import kotlinx.coroutines.CoroutineScope
@@ -58,7 +59,9 @@ class ShadeWindowManager(
     private val haptics: com.supershade.haptics.SuperHaptics? = null,
 ) {
 
-    private val windowManager: WindowManager = context.getSystemService()!!
+    private val appWindowManager: WindowManager = context.getSystemService()!!
+    // Gestor que añadió las ventanas visibles; debe ser el mismo que las actualiza y retira.
+    private var windowManager: WindowManager = appWindowManager
     private var overlayView: ComposeView? = null
     private var statusBarBlockerView: View? = null
 
@@ -114,7 +117,8 @@ class ShadeWindowManager(
     private fun applyBackdropTheme(backdrop: BackdropTheme, opacity: Float = 0.78f) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val density = context.resources.displayMetrics.density
-            if (opacity >= 0.99f || backdrop == BackdropTheme.OPAQUE) {
+            // Con fondo negro puro el desenfoque no se ve, pero cargaba la GPU sobre video y mapas.
+            if (com.supershade.extras.UiExtras.pureBlack || opacity >= 0.99f || backdrop == BackdropTheme.OPAQUE) {
                 @Suppress("DEPRECATION")
                 params.flags = params.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND.inv()
                 params.blurBehindRadius = 0
@@ -165,7 +169,15 @@ class ShadeWindowManager(
         val s = viewModel.state.value
         applyBackdropTheme(s.backdropTheme, s.backdropOpacity)
 
-        val view = ComposeView(context).apply {
+        // Ajustes y los diálogos de permisos ocultan las ventanas superpuestas normales
+        // (Android 12+). Solo las del servicio de accesibilidad se siguen viendo; en el resto
+        // se usa la ventana normal para que el teclado quede por encima al responder.
+        val accessibility = SuperShadeAccessibilityService.instance
+            ?.takeIf { it.foregroundHidesOverlays() }
+        windowManager = accessibility?.getSystemService(WindowManager::class.java) ?: appWindowManager
+        params.type = windowType(accessibility != null)
+
+        val view = ComposeView(accessibility ?: context).apply {
             setViewTreeLifecycleOwner(owner)
             setViewTreeViewModelStoreOwner(owner)
             setViewTreeSavedStateRegistryOwner(owner)
@@ -223,12 +235,13 @@ class ShadeWindowManager(
         detachStatusBarBlocker()
         viewModel.close()
         val viewToRemove = overlayView
+        val managerForView = windowManager
         val ownerToStop = lifecycleOwner
         hideJob = scope.launch {
             delay(260L)
             if (viewToRemove != null) {
                 try {
-                    windowManager.removeView(viewToRemove)
+                    managerForView.removeView(viewToRemove)
                 } catch (_: Exception) {}
             }
             if (overlayView === viewToRemove) {
@@ -239,6 +252,10 @@ class ShadeWindowManager(
             hideJob = null
         }
     }
+
+    private fun windowType(useAccessibility: Boolean): Int =
+        if (useAccessibility) WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+        else WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
 
     /** Returns true when the shade overlay is currently attached to the window. */
     fun isShowing(): Boolean = overlayView != null
@@ -266,7 +283,7 @@ class ShadeWindowManager(
         val blockerParams = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             statusBarHeight,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            params.type,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
@@ -277,7 +294,7 @@ class ShadeWindowManager(
                 layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
             }
         }
-        val blocker = View(context).apply {
+        val blocker = View(overlayView?.context ?: context).apply {
             setOnTouchListener { _, event ->
                 // Consume down/move/up — do not pass to the system status bar window.
                 event.action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE,

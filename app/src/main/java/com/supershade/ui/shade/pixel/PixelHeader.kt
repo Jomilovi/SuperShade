@@ -42,7 +42,7 @@ import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import com.supershade.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -84,21 +84,20 @@ fun PixelHeader(
     onOpenSettings: () -> Unit = {},
     onOpenDeviceSettings: () -> Unit = {},
     onOpenEdit: () -> Unit = {},
+    showEdit: Boolean = true,
     onLockScreen: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val haptics = LocalSuperHaptics.current ?: remember(context) { SuperHaptics(context) }
 
-    var timeText by remember { mutableStateOf(SimpleDateFormat("h:mm", Locale.getDefault()).format(Date())) }
-    var ampmText by remember { mutableStateOf(SimpleDateFormat("a", Locale.getDefault()).format(Date())) }
+    var timeText by remember { mutableStateOf(com.supershade.util.ClockFormat.hourMinute(Date())) }
     var dateText by remember { mutableStateOf(SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(Date())) }
 
     LaunchedEffect(Unit) {
         while (true) {
             val now = Date()
-            timeText = SimpleDateFormat("h:mm", Locale.getDefault()).format(now)
-            ampmText = SimpleDateFormat("a", Locale.getDefault()).format(now)
+            timeText = com.supershade.util.ClockFormat.hourMinute(now)
             dateText = SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(now)
             delay(1000L)
         }
@@ -140,16 +139,6 @@ fun PixelHeader(
                         lineHeight = 40.sp,
                     ),
                     color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = ampmText.uppercase(Locale.getDefault()),
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 11.sp,
-                        letterSpacing = 0.5.sp,
-                    ),
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(bottom = 4.dp),
                 )
             }
 
@@ -270,7 +259,7 @@ fun PixelHeader(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             // Edit Tiles Button (Expressive squircle)
-            ExpressiveHeaderButton(
+            if (showEdit) ExpressiveHeaderButton(
                 icon = if (isEditing) Icons.Default.Check else Icons.Default.Edit,
                 contentDescription = if (isEditing) "Done" else "Edit tiles",
                 isActive = isEditing,

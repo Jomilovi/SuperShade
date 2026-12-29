@@ -44,6 +44,7 @@ val TILE_SETTINGS_ACTIONS: Map<String, String> = mapOf(
 )
 
 val DEFAULT_TILES: List<String> = listOf(
+    "cell",
     "wifi",
     "bt",
     "flashlight",
@@ -431,3 +432,15 @@ val TILE_COMPONENTS: Map<String, String> = mapOf(
     "work"         to "com.android.systemui/.qs.tiles.WorkModeTile",
     "onehanded"    to "com.android.systemui/.qs.tiles.OneHandedModeTile",
 )
+
+/** Los dos únicos botones que muestran nombre: datos móviles y Wi-Fi. */
+fun isNetworkTileId(id: String): Boolean = canonicalTileId(id).let { it == "cell" || it == "wifi" }
+
+/** Datos móviles primero, luego Wi-Fi y después el resto en su orden. */
+fun List<TileDefinition>.networkFirst(): List<TileDefinition> = sortedBy {
+    when (canonicalTileId(it.id)) {
+        "cell" -> 0
+        "wifi" -> 1
+        else -> 2
+    }
+}

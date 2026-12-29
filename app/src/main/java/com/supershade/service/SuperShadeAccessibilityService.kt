@@ -288,8 +288,42 @@ class SuperShadeAccessibilityService : AccessibilityService() {
         touchCaptureView = null
     }
 
+    /** Paquete de la última pantalla abierta (sin contar el sistema ni esta app). */
+    @Volatile private var foregroundPackage = ""
+
+    private val overlayHidingPackages: Set<String> by lazy {
+        val settingsApp = android.content.Intent(android.provider.Settings.ACTION_SETTINGS)
+            .resolveActivity(packageManager)?.packageName
+        setOfNotNull(
+            settingsApp,
+            "com.android.settings",
+            "com.android.permissioncontroller",
+            "com.google.android.permissioncontroller",
+            "com.samsung.android.permissioncontroller",
+            "com.android.packageinstaller",
+            "com.google.android.packageinstaller",
+        )
+    }
+
+    /** True si la pantalla actual oculta las ventanas superpuestas normales. */
+    fun foregroundHidesOverlays(): Boolean = foregroundPackage in overlayHidingPackages
+
+    private fun trackForeground(event: AccessibilityEvent) {
+        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        val pkg = event.packageName?.toString() ?: return
+        val cls = event.className?.toString() ?: return
+        if (pkg == packageName || pkg == "com.android.systemui") return
+        // Teclados, menús y avisos también emiten este evento: solo cuentan las pantallas.
+        val isActivity = runCatching {
+            packageManager.getActivityInfo(android.content.ComponentName(pkg, cls), 0)
+        }.isSuccess
+        if (isActivity || pkg in overlayHidingPackages) foregroundPackage = pkg
+    }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (!isSuperShadeActive || event == null) return
+        if (event == null) return
+        trackForeground(event)
+        if (!isSuperShadeActive) return
 
         when (event.eventType) {
             // Real system shade expansion updates the window list.

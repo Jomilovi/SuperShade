@@ -235,8 +235,20 @@ class StatusBarGovernor(
     suspend fun setBatterySaver(enabled: Boolean): Boolean =
         runShell("cmd", "power", "set-mode", if (enabled) "1" else "0")
 
-    suspend fun setHotspot(enabled: Boolean): Boolean =
-        runShell("cmd", "connectivity", "tether", if (enabled) "start-tethering" else "stop-tethering")
+    suspend fun setHotspot(enabled: Boolean): Boolean = withContext(Dispatchers.IO) {
+        try {
+            if (!connector.hasPermission()) return@withContext false
+            if (commander == null) {
+                bindService()
+                var waited = 0
+                while (commander == null && waited < 2000) {
+                    kotlinx.coroutines.delay(100)
+                    waited += 100
+                }
+            }
+            commander?.setHotspot(enabled) == true
+        } catch (e: Exception) { false }
+    }
 
     suspend fun setAutoRotate(enabled: Boolean): Boolean =
         putSetting("system", "accelerometer_rotation", if (enabled) "1" else "0")

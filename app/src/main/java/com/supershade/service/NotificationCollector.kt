@@ -8,6 +8,8 @@ import android.util.Log
 import com.supershade.domain.notification.NotificationRepository
 import org.koin.android.ext.android.inject
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Listens for posted/removed notifications from the system and forwards them
@@ -22,7 +24,25 @@ class NotificationCollector : NotificationListenerService() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val pendingCancellationChecks = ConcurrentHashMap.newKeySet<String>()
 
+    // Las notificaciones se procesan fuera del hilo principal (un solo hilo, conserva el orden):
+    // hacerlo en el principal congelaba el panel y provocaba "SuperShade no responde".
+    private val worker = Executors.newSingleThreadExecutor()
+    private val refreshQueued = AtomicBoolean(false)
+
+    private fun inBackground(block: () -> Unit) {
+        try {
+            worker.execute {
+                try {
+                    block()
+                } catch (error: Exception) {
+                    Log.w("NotificationCollector", "Notification processing failed", error)
+                }
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {}
+    }
+
     companion object {
+        private const val TAG = "SuperShade/NLS"
         @Volatile var instance: NotificationCollector? = null
             private set
     }
@@ -30,12 +50,21 @@ class NotificationCollector : NotificationListenerService() {
     private val repository: NotificationRepository by inject()
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
-        repository.onNotificationPosted(sbn)
+        inBackground { repository.onNotificationPosted(sbn) }
     }
 
-    override fun onNotificationRemoved(sbn: StatusBarNotification) {
+    /**
+     * The 3-argument form carries why the notification went away (user dismiss, app cancel,
+     * snooze, and so on). The Vault needs that to tell "the app withdrew this" apart from
+     * "the user cleared it". Overriding this one means the shorter overloads aren't called.
+     */
+    override fun onNotificationRemoved(
+        sbn: StatusBarNotification,
+        rankingMap: RankingMap?,
+        reason: Int,
+    ) {
         pendingCancellationChecks.remove(sbn.key)
-        repository.onNotificationRemoved(sbn.key)
+        inBackground { repository.onNotificationRemoved(sbn.key, reason) }
     }
 
     override fun onListenerConnected() {
@@ -45,7 +74,9 @@ class NotificationCollector : NotificationListenerService() {
         repository.snoozer = { key, durationMs ->
             try {
                 snoozeNotification(key, durationMs)
-            } catch (_: Exception) {}
+            } catch (e: Exception) {
+                android.util.Log.w(TAG, "snoozeNotification failed for $key", e)
+            }
         }
         refreshNotifications()
     }
@@ -68,7 +99,7 @@ class NotificationCollector : NotificationListenerService() {
             true
         } catch (error: Exception) {
             pendingCancellationChecks.remove(key)
-            Log.w("NotificationCollector", "Could not dismiss notification", error)
+            Log.w(TAG, "Could not dismiss notification", error)
             false
         }
     }
@@ -97,7 +128,7 @@ class NotificationCollector : NotificationListenerService() {
         val active = activeNotificationsSnapshot.firstOrNull { it.key == key }
         if (active == null) {
             pendingCancellationChecks.remove(key)
-            repository.onNotificationRemoved(key)
+            repository.onNotificationRemoved(key, REASON_CANCEL)
             return
         }
 
@@ -115,9 +146,18 @@ class NotificationCollector : NotificationListenerService() {
     }
 
     fun refreshNotifications() {
-        try {
-            val current = activeNotifications ?: return
-            current.forEach { repository.onNotificationPosted(it) }
-        } catch (_: Exception) {}
+        // Aperturas seguidas del panel comparten una sola recarga pendiente.
+        if (!refreshQueued.compareAndSet(false, true)) return
+        inBackground {
+            refreshQueued.set(false)
+            val current = activeNotifications ?: return@inBackground
+            // Una recarga no es una notificación nueva: no debe mostrar avisos emergentes.
+            current.forEach { repository.onNotificationPosted(it, showHeadsUp = false) }
+        }
+    }
+
+    override fun onDestroy() {
+        worker.shutdown()
+        super.onDestroy()
     }
 }

@@ -201,8 +201,8 @@ class ShadeService : Service() {
 
     private fun buildNotification(): Notification =
         Notification.Builder(this, CHANNEL_ID)
-            .setContentTitle("SuperShade active")
-            .setContentText("Swipe down to open the shade")
+            .setContentTitle(com.supershade.i18n.tr("SuperShade active"))
+            .setContentText(com.supershade.i18n.tr("Swipe down to open the shade"))
             .setSmallIcon(R.drawable.ic_notification_shade)
             .setOngoing(true)
             .build()
